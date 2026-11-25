@@ -177,6 +177,7 @@
 #define MSG_CSQC						5	// for csqc
 
 #define ENT_WEAPONINFO					1
+#define ENT_PROJECTILE					2
 
 // message levels
 #define PRINT_LOW						0			// pickup messages
