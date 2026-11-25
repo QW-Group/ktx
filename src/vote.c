@@ -1376,6 +1376,12 @@ static int antilag_next_mode(int mode)
 {
 	mode++;
 
+#ifndef CSQC_SUPPORT
+	if (mode == 1)
+	{
+		mode = 2;
+	}
+#endif
 
 	return (mode > 2) ? 0 : mode;
 }
