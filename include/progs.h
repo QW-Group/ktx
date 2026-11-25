@@ -1266,6 +1266,8 @@ typedef struct gedict_s
 
 // { antilag
 	struct antilag_s *antilag_data;
+	float client_time;
+	float client_spawn_time;	// client_time when the player was last spawned
 	float client_lastupdated;
 // }
 
