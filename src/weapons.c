@@ -3077,6 +3077,14 @@ void W_WeaponFrame(void)
 	// that a predicting client can tell exactly when it ends.
 	if ((self->client_spawn_time + 0.05) > self->client_time)
 	{
+		// Backup usercmds may carry old weapon impulses; preserve only usable selections.
+		if ((((int)self->s.v.impulse >= 1) && ((int)self->s.v.impulse <= 8)) || (int)self->s.v.impulse == 22)
+		{
+			if (!W_CanSwitch((int)self->s.v.impulse, false))
+			{
+				self->s.v.impulse = 0;
+			}
+		}
 		return; // discard +attack till 50 ms after respawn, like ktpro 
 	}
 

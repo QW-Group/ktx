@@ -913,14 +913,17 @@ void SP_info_player_deathmatch(void)
 void k_respawn(gedict_t *p, qbool body)
 {
 	gedict_t *swap = self;
+	int respawn_impulse;
 
 	self = p; // warning
+	respawn_impulse = (int)self->s.v.impulse;
 
 	self->s.v.deadflag = DEAD_RESPAWNABLE;
 	self->wreg_attack = 0;
 	self->s.v.button0 = 0;
 	self->s.v.button1 = 0;
 	self->s.v.button2 = 0;
+	self->s.v.impulse = 0;
 
 	// make a copy of the dead body for appearances sake
 	if (body)
@@ -932,6 +935,15 @@ void k_respawn(gedict_t *p, qbool body)
 	SetRespawnParms();
 	// respawn
 	PutClientInServer();
+	// Put the pending impulse back, unless it selects a weapon (1 to 8, or 22
+	// for the hook) that the player cannot switch to now: that choice was made
+	// for the inventory of the life before.
+	if ((((respawn_impulse >= 1) && (respawn_impulse <= 8)) || (respawn_impulse == 22)) && !W_CanSwitch(respawn_impulse, false))
+	{
+		respawn_impulse = 0;
+	}
+
+	self->s.v.impulse = respawn_impulse;
 
 	self = swap;
 }
