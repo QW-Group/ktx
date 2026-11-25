@@ -329,6 +329,7 @@ void WriteEntity(int to, gedict_t *ed);
 void WriteByte(int to, int data);
 void WriteShort(int to, int data);
 void WriteLong(int to, int data);
+void WriteFloat(int to, float data);
 void WriteString(int to, char *data);
 void WriteAngle(int to, float data);
 void WriteCoord(int to, float data);
@@ -468,6 +469,11 @@ char* make_dots(char *dots, size_t dots_len, int cmd_max_len, char *cmd);
 //
 //	antilag.c
 //
+#define PRDFL_MIDAIR   1
+#define PRDFL_COILGUN  2
+#define PRDFL_YAWNMODE 4
+#define PRDFL_FORCEOFF 255
+
 extern float time_corrected;
 float antilag_current_ping_msec(gedict_t *e);
 void antilag_lagmove(antilag_t *data, float goal_time);
@@ -477,6 +483,7 @@ void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e);
 void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e);
 void antilag_unmove_specific(gedict_t *ent);
 void antilag_unmove_all(void);
+qbool Prediction_ClientReady(gedict_t *p);
 float WeaponTime(float command_time);
 void antilag_reset(void);
 antilag_t *antilag_create_player(gedict_t *e);

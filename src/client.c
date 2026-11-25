@@ -43,6 +43,7 @@ vec3_t VEC_HULL2_MAX =
 int modelindex_eyes, modelindex_player, vwep_index;
 
 qbool can_prewar(qbool fire);
+char *prewar_denied(qbool fire);
 void IdlebotCheck(void);
 void CheckAll(void);
 void PlayerStats(void);
@@ -940,6 +941,8 @@ void k_respawn(gedict_t *p, qbool body)
 
 	if (is_antilag_1)
 	{
+		self->weapon_generation = (self->weapon_generation % 15) + 1;
+
 		// Put the pending impulse back, unless it selects a weapon (1 to 8, or 22
 		// for the hook) that the player cannot switch to now: that choice was made
 		// for the inventory of the life before.
@@ -1621,6 +1624,127 @@ qbool CanConnect(void)
 	}
 
 	return true;
+}
+
+/*
+ * Whether this player's client predicts: one that runs the csprogs this server
+ * ships, on a map that runs with KTX's own antilag. Only such a client is sent
+ * what it predicts from.
+ */
+qbool Prediction_ClientReady(gedict_t *p)
+{
+	return IsAntilag1() && iKey(p, "csqcactive");
+}
+
+qbool WeaponPrediction_SendEntity(int sendflags)
+{
+	gedict_t *wep = self;
+	gedict_t *owner = PROG_TO_EDICT(wep->s.v.owner);
+
+	if (owner != other)
+	{
+		return false;
+	}
+
+	if (!Prediction_ClientReady(owner))
+	{
+		return false;
+	}
+
+	/*
+	 * All of it goes every time. The client starts its replay from each update
+	 * as it stands, and were only what changed sent, a lost packet with a new
+	 * attack_finished would leave it predicting again, from the new clock and
+	 * the old attack_finished, the shot the server has already fired.
+	 */
+	WriteByte(MSG_CSQC, ENT_WEAPONINFO);
+
+	WriteByte(MSG_CSQC, owner->s.v.impulse);
+	// The respawn generation rides in the weapon index's upper four bits.
+	WriteByte(MSG_CSQC, (owner->weapon_generation << WEAPONINFO_GENERATION_SHIFT) | ((int)owner->weapon_index & WEAPONINFO_WEAPON_MASK));
+
+	WriteByte(MSG_CSQC, owner->s.v.ammo_shells);
+	WriteByte(MSG_CSQC, owner->s.v.ammo_nails);
+	WriteByte(MSG_CSQC, owner->s.v.ammo_rockets);
+	WriteByte(MSG_CSQC, owner->s.v.ammo_cells);
+
+	WriteFloat(MSG_CSQC, owner->attack_finished);
+	WriteFloat(MSG_CSQC, owner->client_nextthink);
+	WriteByte(MSG_CSQC, owner->client_thinkindex);
+
+	WriteFloat(MSG_CSQC, owner->client_time);
+	WriteByte(MSG_CSQC, owner->s.v.weaponframe);
+
+	WriteByte(MSG_CSQC, owner->client_predflags);
+	WriteByte(MSG_CSQC, owner->client_ping);
+
+	return true;
+}
+
+static void WeaponPrediction_CreateEnt(void);
+
+// Whether the player's weapon-info entity is still theirs. Map and mode reloads
+// can leave the pointer behind while the edict has become something else.
+static qbool WeaponPrediction_EntValid(gedict_t *wep)
+{
+	return wep && (wep->s.v.owner == EDICT_TO_PROG(self)) && (wep->SendEntity == (func_t)WeaponPrediction_SendEntity);
+}
+
+// Called for a player once their command has been run.
+void WeaponPrediction_MarkSendFlags(void)
+{
+	gedict_t *wep = self->weapon_pred;
+
+	if (!Prediction_ClientReady(self))
+	{
+		return;
+	}
+
+	if (!WeaponPrediction_EntValid(wep))
+	{
+		WeaponPrediction_CreateEnt();
+		wep = self->weapon_pred;
+		if (!wep)
+		{
+			return;
+		}
+	}
+
+	// the whole state after every command; see WeaponPrediction_SendEntity()
+	SetSendNeeded(wep, 1, NUM_FOR_EDICT(self));
+}
+
+void WeaponPrediction_Cleanup(void)
+{
+	if (WeaponPrediction_EntValid(self->weapon_pred))
+	{
+		ent_remove(self->weapon_pred);
+	}
+
+	self->weapon_pred = NULL;
+}
+
+static void WeaponPrediction_CreateEnt(void)
+{
+	gedict_t *wep_values;
+
+	/*
+	 * The entity only exists to be sent through CSQC. Without the means to do
+	 * that it would also never pass for valid in
+	 * WeaponPrediction_MarkSendFlags(), which would then spawn a new one on
+	 * every frame.
+	 */
+	if (!ExtFieldCanSetSendEntity() || !HAVEEXTENSION(G_SETSENDNEEDED))
+	{
+		self->weapon_pred = NULL;
+		return;
+	}
+
+	wep_values = spawn();
+	wep_values->s.v.owner = EDICT_TO_PROG(self);
+	ExtFieldSetSendEntity(wep_values, (func_t)WeaponPrediction_SendEntity);
+	ExtFieldSetPvsFlags(wep_values, 3);
+	self->weapon_pred = wep_values;
 }
 
 ////////////////
@@ -3066,6 +3190,7 @@ void ClientDisconnect(void)
 	set_important_fields(self); // set classname == "" and etc
 
 	antilag_delete_player(self);
+	WeaponPrediction_Cleanup();
 
 // s: added conditional function call here
 	if (self->k_kicking)
@@ -3747,6 +3872,7 @@ void PlayerPreThink(void)
 		BackFromLag();
 	}
 
+	self->client_predflags = 0;
 	self->client_time += g_globalvars.frametime;
 	self->client_lastupdated = g_globalvars.time;
 	time_corrected = g_globalvars.time;
@@ -4612,10 +4738,72 @@ void PlayerPostThink(void)
 
 	W_WeaponFrame();
 
+	// Antilag and Weapon Prediction
 	if (IsAntilag1())
 	{
 		antilag_log(self, self->antilag_data);
+		self->client_ping = antilag_current_ping_msec(self);
+		if (cvar("k_midair") && (self->super_damage_finished > g_globalvars.time - (self->client_ping) / 1000))
+		{
+			self->client_predflags = (int)self->client_predflags | PRDFL_MIDAIR;
+		}
+
+		self->client_ping = min(self->client_ping, ANTILAG_REWIND_MAXPROJECTILE * 1000);
 	}
+
+	// Yawn mode retimes the SSG and speeds up nails; a predicting client has no
+	// other way to see a plain mod cvar.
+	if (k_yawnmode)
+	{
+		self->client_predflags = (int)self->client_predflags | PRDFL_YAWNMODE;
+	}
+
+	// Instagib retimes the shotgun by its mode, and with custom models also
+	// replaces its model and sound. The flag says none of that, so a predicting
+	// client stands aside.
+	if (cvar("k_instagib"))
+	{
+		self->client_predflags = (int)self->client_predflags | PRDFL_COILGUN;
+	}
+
+	// disable weapon prediction when tracking another player
+	if (self->trackent)
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	// can't predict hook reliably, so just force prediction off for now
+	else if (self->s.v.weapon == IT_HOOK)
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	// the haste rune shortens every refire by an amount set with a cvar
+	else if (self->ctf_flag & CTF_RUNE_HST)
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	else if (!readytostart())
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	else if (!CA_can_fire(self))
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	else if ((cvar("k_clan_arena") == 2) && ca_round_pause && self->in_play)
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	else if ((match_in_progress == 1) || prewar_denied(true))
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+	// no LG prediction underwater, where the gun discharges instead
+	else if ((self->s.v.weapon == IT_LIGHTNING) && (self->s.v.waterlevel > 1))
+	{
+		self->client_predflags = PRDFL_FORCEOFF;
+	}
+
+	WeaponPrediction_MarkSendFlags();
 
 	race_player_post_think();
 

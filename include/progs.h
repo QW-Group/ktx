@@ -780,6 +780,11 @@ typedef struct fb_entvars_s {
 #define ANTILAG_NEWMIS_TIME			 0.05 // the flight the engine gives a new missile at once
 #define ANTILAG_MAXSTATES 40
 #define ANTILAG_MAXEDICTS 256
+
+/* A player's weapon state: the respawn generation is packed above the four-bit weapon index. */
+#define WEAPONINFO_WEAPON_MASK		0x0f
+#define WEAPONINFO_GENERATION_SHIFT 4
+
 struct gedict_s;
 typedef struct antilag_s
 {
@@ -1264,12 +1269,17 @@ typedef struct gedict_s
 
 // { antilag
 	struct antilag_s *antilag_data;
+	int weapon_index;
 	float client_time;
 	float client_spawn_time;	// client_time when the player was last spawned
 	float client_lastupdated;
 	float client_nextthink;
 	func_t client_think;
 	float client_thinkindex;
+	float client_ping;
+	float client_predflags;
+	struct gedict_s *weapon_pred;
+	int weapon_generation;
 // }
 
 // { hiprot fields
