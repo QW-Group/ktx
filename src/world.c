@@ -1371,6 +1371,12 @@ void SettleAntilag(void)
 	antilag_mode = antilag_seen = (int)cvar("sv_antilag");
 }
 
+// Whether this map runs with KTX's own antilag.
+qbool IsAntilag1(void)
+{
+	return antilag_mode == 1;
+}
+
 static void FixAntilag(void)
 {
 	int mode = (int)cvar("sv_antilag");
@@ -1863,6 +1869,7 @@ void check_fcheck(void);
 void CheckTeamStatus(void);
 void SendSpecInfo(void);
 void DoMVDAutoTrack(void);
+void antilag_updateworld(void);
 
 void FixNoSpecs(void);
 
@@ -1951,6 +1958,8 @@ void StartFrame(int time)
 	TeamplayGameTick();
 
 	WillPause();
+
+	antilag_updateworld();
 }
 
 // Check the same spawnflags as items only visible in DM for monsters as well.
