@@ -2278,6 +2278,25 @@ int W_CheckNoAmmo(void)
 }
 
 /*
+ * Which of the four swing animations an axe attack at this time shows.
+ *
+ * A predicting client has to reach the same answer, so this is a hash of the
+ * player's weapon clock and not a random number. It sticks to arithmetic that
+ * QuakeC can reproduce with floats alone: one single-precision multiply, then
+ * shifts and a mask on a whole number. qcsrc/weapon_state.qc has the other
+ * copy.
+ */
+static int W_AxeSwing(float client_time)
+{
+	// volatile, so that the product is rounded to a float before it is
+	// truncated, also on a build that keeps intermediates in wider registers
+	volatile float scaled = client_time * 1000.0f;
+	int ms = (int)scaled;
+
+	return (ms + (ms >> 2) + (ms >> 5) + (ms >> 9)) & 3;
+}
+
+/*
  * The time a player's weapon goes by. With KTX's own antilag that is their own
  * clock, client_time, which only their commands move on and which their client
  * can follow. Otherwise it is the server's time.
@@ -2296,7 +2315,6 @@ float WeaponTime(float command_time)
  */
 void W_Attack(void)
 {
-	float r;
 	float weapon_time;
 
 	if (!W_CheckNoAmmo())
@@ -2330,22 +2348,23 @@ void W_Attack(void)
 				sound(self, CHAN_WEAPON, "weapons/ax1.wav", 1, ATTN_NORM);
 			}
 
-			r = g_random();
-			if (r < 0.25)
+			switch (W_AxeSwing(weapon_time))
 			{
-				player_axe1();
-			}
-			else if (r < 0.5)
-			{
-				player_axeb1();
-			}
-			else if (r < 0.75)
-			{
-				player_axec1();
-			}
-			else
-			{
-				player_axed1();
+				case 0:
+					player_axe1();
+					break;
+
+				case 1:
+					player_axeb1();
+					break;
+
+				case 2:
+					player_axec1();
+					break;
+
+				default:
+					player_axed1();
+					break;
 			}
 
 			break;
@@ -2394,12 +2413,14 @@ void W_Attack(void)
 			break;
 
 		case IT_NAILGUN:
-			self->s.v.ltime = g_globalvars.time;
+			if (!IsAntilag1())
+				self->s.v.ltime = g_globalvars.time;
 			player_nail1();
 			break;
 
 		case IT_SUPER_NAILGUN:
-			self->s.v.ltime = g_globalvars.time;
+			if (!IsAntilag1())
+				self->s.v.ltime = g_globalvars.time;
 			player_nail1();
 			break;
 
@@ -2438,7 +2459,8 @@ void W_Attack(void)
 		case IT_LIGHTNING:
 			self->attack_finished = weapon_time + 0.1;
 			sound(self, CHAN_AUTO, "weapons/lstart.wav", 1, ATTN_NORM);
-			self->s.v.ltime = g_globalvars.time;
+			if (!IsAntilag1())
+				self->s.v.ltime = g_globalvars.time;
 			player_light1();
 			break;
 
