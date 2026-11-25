@@ -14,8 +14,13 @@ antilag_t ANTILAG_MEMPOOL[ANTILAG_MAXEDICTS];
 antilag_t *antilag_list_players;
 antilag_t *antilag_list_world;
 float antilag_nextthink_world;
+static float antilag_physics_time; // when the engine last ran its physics pass
 vec3_t antilag_origin;
+vec3_t antilag_retvec;
 float time_corrected;
+
+void antilag_lagmove_all_playeronly(gedict_t *e, float ms);
+float Physics_PushEntity(float push_x, float push_y, float push_z, int failonstartsolid);
 
 /*
  * Whether the engine answers the "*antilag_rewind" info key. An engine that
@@ -87,6 +92,255 @@ float antilag_current_ping_msec(gedict_t *e)
 	return atof(ezinfokey(e, "ping"));
 }
 
+static void antilag_mark_projectile_runtime(gedict_t *e)
+{
+	if (HAVEEXTENSION(G_SKIPENTITYPHYSICS))
+	{
+		trap_SkipEntityPhysics(NUM_FOR_EDICT(e));
+	}
+}
+
+/*
+ * How long the first push of a new projectile lasts.
+ *
+ * The engine gives a new missile 0.05 s of flight, and the catch-up does that
+ * itself. With SkipEntityPhysics the engine then leaves the projectile alone
+ * for the rest of the frame. Without it, this frame's physics pass still moves
+ * the projectile, by the time since the last pass, so that much of the push is
+ * left for the engine to do.
+ */
+static float antilag_newmis_time(void)
+{
+	float pending, maxtic;
+
+	if (HAVEEXTENSION(G_SKIPENTITYPHYSICS))
+	{
+		return ANTILAG_NEWMIS_TIME;
+	}
+
+	pending = max(0, g_globalvars.time - antilag_physics_time);
+
+	// the engine never runs a pass longer than this
+	maxtic = cvar("sv_maxtic");
+	if (maxtic > 0)
+	{
+		pending = min(pending, maxtic);
+	}
+
+	return max(0, ANTILAG_NEWMIS_TIME - pending);
+}
+
+static int antilag_check_new_projectile_spawn_touch(gedict_t *owner, gedict_t *e, float rewind_time)
+{
+	vec3_t push;
+	gedict_t *old_self;
+	float fraction;
+	float speed;
+	int original_flags;
+
+	if (newmis != e)
+	{
+		return false;
+	}
+
+	speed = VectorLength(e->s.v.velocity);
+	VectorClear(push);
+	if (speed > 1)
+	{
+		/*
+		 * Classic newmis performs an immediate 0.05s authoritative sweep.
+		 * The client has a separate 0.02s render lookahead; keep that visual.
+		 */
+		VectorMA(push, antilag_newmis_time(), e->s.v.velocity, push);
+	}
+
+	antilag_lagmove_all_playeronly(owner, rewind_time);
+	old_self = self;
+	self = e;
+	original_flags = (int)self->s.v.flags;
+	self->s.v.flags = ((int)self->s.v.flags) | FL_GODMODE;
+	fraction = Physics_PushEntity(PASSVEC3(push), false);
+	self = old_self;
+
+	// FL_GODMODE only tells the touch function that the hit came from the
+	// catch-up. Take it off again unless the projectile is gone.
+	if (!e->voided)
+	{
+		e->s.v.flags = original_flags;
+	}
+
+	return (fraction < 1 || g_globalvars.trace_startsolid);
+}
+
+void Physics_PushEntityTrace(float push_x, float push_y, float push_z)
+{
+	vec3_t push;
+	vec3_t end;
+
+	push[0] = push_x;
+	push[1] = push_y;
+	push[2] = push_z;
+
+	VectorAdd(self->s.v.origin, push, end);
+
+	traceline(PASSVEC3(self->s.v.origin), PASSVEC3(end), false, self);
+}
+
+float Physics_PushEntity(float push_x, float push_y, float push_z, int failonstartsolid) // SV_PushEntity
+{
+	vec3_t push;
+
+	push[0] = push_x;
+	push[1] = push_y;
+	push[2] = push_z;
+
+	Physics_PushEntityTrace(PASSVEC3(push));
+
+	if (g_globalvars.trace_startsolid && failonstartsolid)
+	{
+		return g_globalvars.trace_fraction;
+	}
+
+	trap_setorigin(NUM_FOR_EDICT(self), PASSVEC3(g_globalvars.trace_endpos));
+
+	if (g_globalvars.trace_fraction < 1 || g_globalvars.trace_startsolid)
+	{
+		if (self->s.v.solid >= SOLID_TRIGGER && (!((int)self->s.v.flags & FL_ONGROUND) || (self->s.v.groundentity != g_globalvars.trace_ent)))
+		{
+			other = PROG_TO_EDICT(g_globalvars.trace_ent);
+			if (self->touch)
+			{
+				((void (*)(void))(self->touch))();
+			}
+		}
+	}
+
+	return g_globalvars.trace_fraction;
+}
+
+#define MAX_CLIP_PLANES 5
+void Physics_ClipVelocity(float vel_x, float vel_y, float vel_z, float norm_x, float norm_y, float norm_z, float f) // SV_ClipVelocity
+{
+	vec3_t vel;
+	vec3_t norm;
+	vec3_t vel2;
+
+	vel[0] = vel_x;
+	vel[1] = vel_y;
+	vel[2] = vel_z;
+
+	norm[0] = norm_x;
+	norm[1] = norm_y;
+	norm[2] = norm_z;
+
+
+	VectorScale(norm, DotProduct(vel, norm), vel2);
+	VectorScale(vel2, f, vel2);
+	VectorSubtract(vel, vel2, vel);
+
+	if (vel[0] > -0.1 && vel[0] < 0.1)
+	{
+		vel[0] = 0;
+	}
+	if (vel[1] > -0.1 && vel[1] < 0.1)
+	{
+		vel[1] = 0;
+	}
+	if (vel[2] > -0.1 && vel[2] < 0.1)
+	{
+		vel[2] = 0;
+	}
+
+	VectorCopy(vel, antilag_retvec);
+}
+
+void Physics_Bounce(float dt)
+{
+	float gravity_value = cvar("sv_gravity");
+	float movetime;
+	float bump;
+
+	if ((int)self->s.v.flags & FL_ONGROUND)
+	{
+		if (self->s.v.velocity[2] >= 1.0f / 32)
+		{
+			self->s.v.flags = (int)self->s.v.flags & ~FL_ONGROUND;
+		}
+		else if (!self->s.v.groundentity)
+		{
+			return;
+		}
+	}
+
+
+	if (self->gravity)
+	{
+		self->s.v.velocity[2] -= 0.5 * dt * self->gravity * gravity_value;
+	}
+	else
+	{
+		self->s.v.velocity[2] -= 0.5 * dt * gravity_value;
+	}
+
+	VectorMA(self->s.v.angles, dt, self->s.v.avelocity, self->s.v.angles);
+
+	movetime = dt;
+
+	for (bump = 0; bump < MAX_CLIP_PLANES && movetime > 0; ++bump)
+	{
+		vec3_t move;
+		// comes to rest below 60 units a second at normal gravity, as in the engine
+		float d, bouncefac = 0.5, bouncestp = 60.0f / 800;
+
+		VectorScale(self->s.v.velocity, movetime, move);
+		Physics_PushEntity(PASSVEC3(move), false);
+
+		if (g_globalvars.trace_fraction == 1 && !g_globalvars.trace_startsolid)
+		{
+			break;
+		}
+
+		movetime *= 1 - ((g_globalvars.trace_fraction < 1) ? g_globalvars.trace_fraction : 1);
+
+		if (self->gravity)
+		{
+			bouncestp *= self->gravity * gravity_value;
+		}
+		else
+		{
+			bouncestp *= gravity_value;
+		}
+
+		Physics_ClipVelocity(PASSVEC3(self->s.v.velocity), PASSVEC3(g_globalvars.trace_plane_normal), 1 + bouncefac);
+		VectorCopy(antilag_retvec, self->s.v.velocity);
+
+		d = DotProduct(g_globalvars.trace_plane_normal, self->s.v.velocity);
+		if (g_globalvars.trace_plane_normal[2] > 0.7 && d < bouncestp && d > -bouncestp)
+		{
+			self->s.v.flags = (int)self->s.v.flags | FL_ONGROUND;
+			self->s.v.groundentity = g_globalvars.trace_ent;
+			VectorClear(self->s.v.velocity);
+			VectorClear(self->s.v.avelocity);
+		}
+		else
+		{
+			self->s.v.flags = (int)self->s.v.flags & ~FL_ONGROUND;
+		}
+	}
+
+	if (!((int)self->s.v.flags & FL_ONGROUND))
+	{
+		if (self->gravity)
+		{
+			self->s.v.velocity[2] -= 0.5 * dt * self->gravity * gravity_value;
+		}
+		else
+		{
+			self->s.v.velocity[2] -= 0.5 * dt * gravity_value;
+		}
+	}
+}
+
 void antilag_log(gedict_t *e, antilag_t *antilag)
 {
 	if (antilag == NULL)
@@ -125,6 +379,10 @@ void antilag_log(gedict_t *e, antilag_t *antilag)
 // are handed out to movers in the order they register.
 #define ANTILAG_WORLD_BASE 64
 
+// The furthest a projectile travels in one step of its catch-up, in units.
+#define ANTILAG_PROJ_STEP	8
+#define ANTILAG_BOUNCE_STEP 32
+
 // Forget everything, for a new map. The module can stay loaded between maps,
 // and the lists would otherwise still name the previous map's entities.
 void antilag_reset(void)
@@ -134,6 +392,7 @@ void antilag_reset(void)
 	antilag_list_players = NULL;
 	antilag_list_world = NULL;
 	antilag_nextthink_world = 0;
+	antilag_physics_time = 0;
 }
 
 static void antilag_unlink(antilag_t **list, antilag_t *data)
@@ -224,9 +483,12 @@ void antilag_delete_world(gedict_t *e)
 	e->antilag_data = NULL;
 }
 
+// Called at the start of every physics pass.
 void antilag_updateworld(void)
 {
 	antilag_t *list;
+
+	antilag_physics_time = g_globalvars.time;
 
 	if (g_globalvars.time < antilag_nextthink_world)
 	{
@@ -456,6 +718,78 @@ void antilag_lagmove_all(gedict_t *e, float ms)
 	}
 }
 
+void antilag_lagmove_all_playeronly(gedict_t *e, float ms)
+{
+	float rewind_time = g_globalvars.time - ms;
+	antilag_t *list;
+
+	time_corrected = rewind_time;
+
+	for (list = antilag_list_players; list != NULL; list = list->next)
+	{
+		if (list->owner->s.v.health <= 0)
+		{
+			continue;
+		}
+
+		if (list->owner == e)
+		{
+			continue;
+		}
+
+		antilag_lagmove(list, rewind_time);
+	}
+}
+
+void antilag_lagmove_all_nohold(gedict_t *e, float ms, int plat_rewind)
+{
+	float rewind_time = g_globalvars.time - ms;
+	int lag_platform;
+	antilag_t *list;
+	gedict_t *plat;
+	vec3_t diff, org;
+
+	time_corrected = rewind_time;
+
+	for (list = antilag_list_players; list != NULL; list = list->next)
+	{
+		if (list->owner->s.v.health <= 0)
+		{
+			continue;
+		}
+
+		if (list->owner == e)
+		{
+			if (plat_rewind)
+			{
+				lag_platform = list->rewind_platform_edict[antilag_getseek(list, ms)];
+				if (lag_platform)
+				{
+					plat = PROG_TO_EDICT(lag_platform);
+					if (plat->antilag_data != NULL)
+					{
+						VectorClear(diff);
+						antilag_getorigin(plat->antilag_data, rewind_time);
+						VectorSubtract(antilag_origin, plat->s.v.origin, diff);
+
+						VectorAdd(e->s.v.origin, diff, org);
+
+						trap_setorigin(NUM_FOR_EDICT(e), PASSVEC3(org));
+					}
+				}
+			}
+			continue;
+		}
+
+		antilag_lagmove(list, rewind_time);
+	}
+
+	for (list = antilag_list_world; list != NULL; list = list->next)
+	{
+		antilag_lagmove(list, rewind_time);
+	}
+}
+
 void antilag_unmove_specific(gedict_t *ent)
 {
 	if (cvar("sv_antilag") != 1)
@@ -523,4 +857,258 @@ void antilag_lagmove_all_hitscan(gedict_t *e)
 	}
 
 	antilag_lagmove_all(e, ms);
+}
+
+void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
+{
+	float ms = antilag_current_ping_msec(owner) / 1000;
+	float step_time, current_time;
+	antilag_t *list;
+	vec3_t old_org;
+	gedict_t *oself;
+
+	if (cvar("sv_antilag") != 1)
+	{
+		return;
+	}
+
+	/*
+	 * Do not subtract ANTILAG_MAX_PREDICTION here. That mvdsv-derived offset is
+	 * for estimating predicted player hitbox time in hitscan rewind. Projectiles
+	 * are new objects fired from client input, and CSQC renders them immediately
+	 * from the same native newmis phase, so the authoritative projectile must be
+	 * advanced by the full input-to-server time up to the projectile horizon.
+	 */
+
+	/* A one-frame ping has no meaningful catch-up beyond the native newmis step. */
+	if (ms <= (1 / 77.0))
+	{
+		ms = 0;
+	}
+
+	if (ms > ANTILAG_REWIND_MAXPROJECTILE)
+	{
+		ms = ANTILAG_REWIND_MAXPROJECTILE;
+	}
+	else if (ms < 0)
+	{
+		ms = 0;
+	}
+
+	// log hold stats, because we use nohold antilag moving
+
+	for (list = antilag_list_players; list != NULL; list = list->next)
+	{
+		if (list->owner->s.v.health <= 0)
+		{
+			continue;
+		}
+
+		VectorCopy(list->owner->s.v.origin, list->held_origin);
+		VectorCopy(list->owner->s.v.velocity, list->held_velocity);
+	}
+
+	for (list = antilag_list_world; list != NULL; list = list->next)
+	{
+		VectorCopy(list->owner->s.v.origin, list->held_origin);
+		VectorCopy(list->owner->s.v.velocity, list->held_velocity);
+	}
+
+	VectorCopy(owner->s.v.origin, old_org);
+	antilag_lagmove_all_nohold(owner, ms, true);
+	VectorSubtract(owner->s.v.origin, old_org, old_org);
+	VectorAdd(e->s.v.origin, old_org, old_org);
+	trap_setorigin(NUM_FOR_EDICT(e), PASSVEC3(old_org));
+	VectorCopy(e->s.v.origin, e->oldangles); // where the catch-up starts from
+	if (owner->antilag_data != NULL)
+	{
+		trap_setorigin(NUM_FOR_EDICT(owner), PASSVEC3(owner->antilag_data->held_origin));
+	}
+
+	e->s.v.armorvalue = ms;
+
+	oself = self;
+	antilag_mark_projectile_runtime(e);
+
+	step_time = min(cvar("sv_mintic"), ms);
+	if (step_time * VectorLength(e->s.v.velocity) > ANTILAG_PROJ_STEP)
+	{
+		// step size * velocity can't be more than player hitbox width, we don't want any shenanigans
+		step_time = ANTILAG_PROJ_STEP / VectorLength(e->s.v.velocity);
+	}
+
+	current_time = g_globalvars.time - ms;
+	if (antilag_check_new_projectile_spawn_touch(owner, e, g_globalvars.time - current_time))
+	{
+		self = oself;
+		antilag_unmove_all(); // emergency antilag cleanup
+		return;
+	}
+
+	// actual stepping through
+	while (current_time < g_globalvars.time)
+	{
+		float remaining = g_globalvars.time - current_time;
+
+		if (remaining <= 0)
+		{
+			break;
+		}
+
+		time_corrected = current_time;
+		step_time = min(step_time, remaining);
+		if (step_time <= 0)
+		{
+			break;
+		}
+		if (e->s.v.nextthink)
+		{
+			e->s.v.nextthink -= step_time;
+		}
+
+		antilag_lagmove_all_playeronly(owner, (g_globalvars.time - current_time));
+		traceline(PASSVEC3(e->s.v.origin), e->s.v.origin[0] + e->s.v.velocity[0] * step_time,
+				e->s.v.origin[1] + e->s.v.velocity[1] * step_time, e->s.v.origin[2] + e->s.v.velocity[2] * step_time,
+				false, e);
+
+		trap_setorigin(NUM_FOR_EDICT(e), PASSVEC3(g_globalvars.trace_endpos));
+
+		if (g_globalvars.trace_fraction < 1 || g_globalvars.trace_startsolid)
+		{
+			other = PROG_TO_EDICT(g_globalvars.trace_ent);
+			self = e;
+			if (self->touch)
+			{
+				// tells the touch function that the hit came from the catch-up
+				self->s.v.flags = ((int)self->s.v.flags) | FL_GODMODE;
+				((void (*)(void))(self->touch))();
+
+				if (!e->voided)
+				{
+					e->s.v.flags = ((int)e->s.v.flags) & ~FL_GODMODE;
+				}
+			}
+
+			break;
+		}
+
+		current_time += step_time;
+	}
+
+	self = oself;
+
+	// restore origins to held values
+	antilag_unmove_all();
+	time_corrected = g_globalvars.time;
+}
+
+
+void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e)
+{
+	float ms = antilag_current_ping_msec(owner) / 1000;
+	float step_time, current_time;
+	antilag_t *list;
+	vec3_t old_org;
+	gedict_t *oself;
+
+	if (cvar("sv_antilag") != 1)
+	{
+		return;
+	}
+
+	/* Native newmis advances the origin separately from the latency catch-up horizon. */
+	if (ms <= (1 / 77.0))
+	{
+		ms = 0;
+	}
+	else
+	{
+		ms = min(ms, ANTILAG_REWIND_MAXPROJECTILE);
+	}
+
+	// log hold stats, because we use nohold antilag moving
+	for (list = antilag_list_players; list != NULL; list = list->next)
+	{
+		if (list->owner->s.v.health <= 0)
+		{
+			continue;
+		}
+
+		VectorCopy(list->owner->s.v.origin, list->held_origin);
+		VectorCopy(list->owner->s.v.velocity, list->held_velocity);
+	}
+
+	for (list = antilag_list_world; list != NULL; list = list->next)
+	{
+		VectorCopy(list->owner->s.v.origin, list->held_origin);
+		VectorCopy(list->owner->s.v.velocity, list->held_velocity);
+	}
+
+	VectorCopy(owner->s.v.origin, old_org);
+	antilag_lagmove_all_nohold(owner, ms, true);
+	VectorSubtract(owner->s.v.origin, old_org, old_org);
+	VectorAdd(e->s.v.origin, old_org, old_org);
+	trap_setorigin(NUM_FOR_EDICT(e), PASSVEC3(old_org));
+	VectorCopy(e->s.v.origin, e->oldangles); // where the catch-up starts from
+	if (owner->antilag_data != NULL)
+	{
+		trap_setorigin(NUM_FOR_EDICT(owner), PASSVEC3(owner->antilag_data->held_origin));
+	}
+
+	e->s.v.armorvalue = ms;
+
+	oself = self;
+	antilag_mark_projectile_runtime(e);
+	self = e;
+
+	step_time = min(cvar("sv_mintic"), ms);
+	if (step_time * VectorLength(e->s.v.velocity) > ANTILAG_BOUNCE_STEP)
+	{
+		// step size * velocity can't be more than player hitbox width, we don't want any shenanigans
+		step_time = ANTILAG_BOUNCE_STEP / VectorLength(e->s.v.velocity);
+	}
+
+	current_time = g_globalvars.time - ms;
+	// Reproduce MVDSV's native newmis phase before applying any extra catch-up.
+	if (newmis == e)
+	{
+		antilag_lagmove_all_playeronly(owner, ms);
+		Physics_Bounce(antilag_newmis_time());
+	}
+
+	// actual step through
+	while (current_time < g_globalvars.time)
+	{
+		float remaining = g_globalvars.time - current_time;
+
+		if (remaining <= 0)
+		{
+			break;
+		}
+
+		// it hit a player and exploded: the entity is gone
+		if (e->voided)
+		{
+			break;
+		}
+
+		step_time = min(step_time, remaining);
+		if (step_time <= 0)
+		{
+			break;
+		}
+
+		antilag_lagmove_all_playeronly(owner, (g_globalvars.time - current_time));
+		Physics_Bounce(step_time);
+		if (self->s.v.nextthink)
+		{
+			self->s.v.nextthink -= step_time;
+		}
+		current_time += step_time;
+	}
+
+	self = oself;
+
+	// restore origins to held values
+	antilag_unmove_all();
 }
