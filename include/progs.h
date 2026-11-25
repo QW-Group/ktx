@@ -1269,6 +1269,9 @@ typedef struct gedict_s
 	float client_time;
 	float client_spawn_time;	// client_time when the player was last spawned
 	float client_lastupdated;
+	float client_nextthink;
+	func_t client_think;
+	float client_thinkindex;
 // }
 
 // { hiprot fields
