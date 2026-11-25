@@ -1915,6 +1915,8 @@ void StartFrame(int time)
 
 	TeamplayGameTick();
 
+	UpdateProjectileSendNeeded();
+
 	WillPause();
 
 	time_corrected = g_globalvars.time;

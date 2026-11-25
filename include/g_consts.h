@@ -177,6 +177,7 @@
 #define MSG_CSQC						5	// for csqc
 
 #define EZCSQC_WEAPONINFO				1
+#define EZCSQC_PROJECTILE				2
 
 // message levels
 #define PRINT_LOW						0			// pickup messages

@@ -475,6 +475,7 @@ char* make_dots(char *dots, size_t dots_len, int cmd_max_len, char *cmd);
 #define PRDFL_FORCEOFF 255
 
 extern float time_corrected;
+void UpdateProjectileSendNeeded(void);
 float antilag_current_ping_msec(gedict_t *e);
 void antilag_lagmove(antilag_t *data, float goal_time);
 void antilag_lagmove_all(gedict_t *e, float goal_time);
