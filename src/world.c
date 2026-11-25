@@ -1917,6 +1917,7 @@ void StartFrame(int time)
 
 	WillPause();
 
+	time_corrected = g_globalvars.time;
 	antilag_updateworld();
 }
 
