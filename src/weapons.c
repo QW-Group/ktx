@@ -3092,10 +3092,19 @@ qbool can_prewar(qbool fire)
  */
 void W_WeaponFrame(void)
 {
-	float spawn_time = IsAntilag1() ? self->client_spawn_time : self->spawn_time;
+	qbool is_antilag_1 = IsAntilag1();
+	float spawn_time = is_antilag_1 ? self->client_spawn_time : self->spawn_time;
 
 	if (spawn_time + 0.05 > WeaponTime(self->client_time))
 	{
+		// Backup usercmds may carry old weapon impulses; preserve only usable selections.
+		if (is_antilag_1 && ((((int)self->s.v.impulse >= 1) && ((int)self->s.v.impulse <= 8)) || (int)self->s.v.impulse == 22))
+		{
+			if (!W_CanSwitch((int)self->s.v.impulse, false))
+			{
+				self->s.v.impulse = 0;
+			}
+		}
 		return; // discard +attack till 50 ms after respawn, like ktpro 
 	}
 
