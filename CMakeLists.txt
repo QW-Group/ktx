@@ -12,6 +12,9 @@ option(BOT_SUPPORT "Build with bot support" ON)
 # Option for FTE extensions. We also have some basic support for FTE which does not controlled by this setting.
 # This is en example and extensions unused for now, so its turned off by default. Also turning it ON makes binary incompatibe with MVDSV.
 option(FTESV "Build with FTE extensions support" OFF)
+# CSQC support: the client-side QuakeC (csprogs.dat) that predicts weapons, and sv_antilag 1, KTX's own lag
+# compensation, which is only offered together with it. Building csprogs.dat needs fteqcc, see cmake/fteqcc.cmake.
+option(CSQC_SUPPORT "Build with CSQC support (csprogs.dat and sv_antilag 1)" ON)
 # Build with AddressSanitizer and UndefinedBehaviorSanitizer, for debugging only.
 option(SANITIZE "Build with -fsanitize=address,undefined" OFF)
 
@@ -151,6 +154,9 @@ set_target_properties(${PROJECT_NAME}
 if(BOT_SUPPORT)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE BOT_SUPPORT=1)
 endif()
+if(CSQC_SUPPORT)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE CSQC_SUPPORT=1)
+endif()
 if(FTESV)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE FTESV=1)
 endif()
@@ -214,6 +220,9 @@ set(QVM_COMPILER "q3lcc")
 set(QVM_C_FLAGS -DQ3_VM -S -Wf-target=bytecode -Wf-g)
 if(BOT_SUPPORT)
 	set(QVM_C_FLAGS ${QVM_C_FLAGS} -DBOT_SUPPORT=1)
+endif()
+if(CSQC_SUPPORT)
+	set(QVM_C_FLAGS ${QVM_C_FLAGS} -DCSQC_SUPPORT=1)
 endif()
 set(QVM_INCDIR "${CMAKE_CURRENT_SOURCE_DIR}/include")
 

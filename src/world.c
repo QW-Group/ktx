@@ -1371,6 +1371,14 @@ static int antilag_seen;	// sv_antilag as it was last looked at
 void SettleAntilag(void)
 {
 	antilag_mode = antilag_seen = (int)cvar("sv_antilag");
+
+#ifndef CSQC_SUPPORT
+	// FixRules() turns KTX's own antilag into the engine's in this build
+	if (antilag_mode == 1)
+	{
+		antilag_mode = 2;
+	}
+#endif
 }
 
 // Whether this map runs with KTX's own antilag.
@@ -1612,6 +1620,16 @@ void FixRules(void)
 	coop = cvar("coop");
 
 	FixYawnMode(); // yawn mode
+
+#ifndef CSQC_SUPPORT
+	// KTX's own antilag advances a new projectile by the shooter's latency,
+	// which needs the csprogs to predict it on the client. This build has none,
+	// so fall back to the engine's antilag.
+	if (cvar("sv_antilag") == 1)
+	{
+		cvar_fset("sv_antilag", 2);
+	}
+#endif
 
 	k_maxspeed = cvar("sv_maxspeed");
 
