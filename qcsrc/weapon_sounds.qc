@@ -62,6 +62,16 @@ void Sound_PlayPredicted(string sample, float chan)
 	sound(viewweapon, chan, sample, 1, ATTN_NONE);
 }
 
+// The same for a sound that comes from a place in the world.
+void Sound_PlayPredictedAt(string sample, float chan, vector org)
+{
+	if (!autocvar_cl_predict_weaponsound)
+		return;
+
+	Sound_PushToken(sample, chan);
+	pointsound(org, sample, 1, ATTN_NORM);
+}
+
 /*
  * The same for a sound of one of the weapons, which the player may have left
  * to the server: cl_predict_weaponsound predicts all of them at 1, and at any
