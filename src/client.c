@@ -2112,6 +2112,8 @@ void PutClientInServer(void)
 // ctf
 	self->on_hook = false;
 	self->hook_out = false;
+	// it is on one clock or another by the antilag mode; do not carry it over
+	self->hook_reset_time = 0;
 	self->maxspeed = cvar("sv_maxspeed"); // qqshka - ctf stuff, discard haste rune modifier after u die
 	self->regen_time = -1;
 	self->carrier_hurt_time = -1;

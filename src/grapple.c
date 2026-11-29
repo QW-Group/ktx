@@ -61,16 +61,17 @@ void GrappleReset(gedict_t *rhook)
 
 	if (cvar("k_ctf_hookstyle") == 1)
 	{
-		// attack_finished runs on the owner's weapon clock, unlike hook_reset_time
+		// attack_finished runs on the owner's weapon clock
 		owner->attack_finished = (self->ctf_flag & CTF_RUNE_HST) ? WeaponTime(owner->client_time) + ((HOOK_FIRE_RATE / 2) / cvar("k_ctf_rune_power_hst")) : WeaponTime(owner->client_time) + (HOOK_FIRE_RATE / 2);
-		owner->hook_reset_time = (self->ctf_flag & CTF_RUNE_HST) ? 
-			g_globalvars.time + (HOOK_FIRE_RATE / cvar("k_ctf_rune_power_hst")) : g_globalvars.time + HOOK_FIRE_RATE;
+		// as does hook_reset_time: in the server's own time with sv_antilag 0 or 2
+		owner->hook_reset_time = (self->ctf_flag & CTF_RUNE_HST) ?
+			WeaponTime(owner->client_time) + (HOOK_FIRE_RATE / cvar("k_ctf_rune_power_hst")) : WeaponTime(owner->client_time) + HOOK_FIRE_RATE;
 	}
 
 	else
 	{
 		owner->attack_finished = WeaponTime(owner->client_time);
-		owner->hook_reset_time = g_globalvars.time;
+		owner->hook_reset_time = WeaponTime(owner->client_time);
 	}
 
 	rhook->think = (func_t) SUB_Remove;
@@ -431,7 +432,7 @@ void GrappleThrow(void)
 {
 	float hasteMultiplier, throwSpeed;
 
-	if (self->hook_out || self->hook_reset_time > g_globalvars.time) // only throw once & wait for cooldown time to complete
+	if (self->hook_out || self->hook_reset_time > WeaponTime(self->client_time)) // only throw once & wait for cooldown time to complete
 	{
 		return;
 	}
