@@ -3317,6 +3317,7 @@ void ClientDisconnect(void)
 
 	antilag_delete_player(self);
 	WeaponPrediction_Cleanup();
+	HookPrediction_Cleanup();
 
 // s: added conditional function call here
 	if (self->k_kicking)
@@ -4903,11 +4904,6 @@ void PlayerPostThink(void)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
-	// can't predict hook reliably, so just force prediction off for now
-	else if (self->s.v.weapon == IT_HOOK)
-	{
-		self->client_predflags = PRDFL_FORCEOFF;
-	}
 	// the haste rune shortens every refire by an amount set with a cvar
 	else if (self->ctf_flag & CTF_RUNE_HST)
 	{
@@ -4938,6 +4934,7 @@ void PlayerPostThink(void)
 	if (!IsAntilag1())
 		self->client_predflags = PRDFL_FORCEOFF;
 	WeaponPrediction_MarkSendFlags();
+	HookPrediction_MarkSendFlags();
 
 	race_player_post_think();
 

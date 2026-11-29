@@ -799,6 +799,15 @@ typedef struct fb_entvars_s {
 #define PROJECTILE_OWNER			(1 << 3)
 #define PROJECTILE_SPAWN_ORIGIN		(1 << 4)
 #define PROJECTILE_INITIAL			(PROJECTILE_ORIGIN | PROJECTILE_MODEL | PROJECTILE_ANGLES | PROJECTILE_OWNER | PROJECTILE_SPAWN_ORIGIN)
+#define PROJECTILE_HOOK				(1 << 5) // a grappling hook; a mark with nothing sent for it
+
+// the state of a player's grappling hook, as sent to that player
+#define HOOKINFO_OUT				(1 << 0) // thrown and not yet back
+#define HOOKINFO_ON					(1 << 1) // anchored, and pulling the player
+#define HOOKINFO_HIDDEN				(1 << 2) // in a player, where it is not drawn
+#define HOOKINFO_CUSTOM				(1 << 3) // k_ctf_custom_models
+#define HOOKINFO_ONGROUND			(1 << 4) // the player, not the hook
+#define HOOKINFO_NOPREDICT			(1 << 5) // the haste rune changes its speeds
 
 struct gedict_s;
 typedef struct antilag_s
@@ -1087,6 +1096,7 @@ typedef struct gedict_s
 	float hook_damage_time;					// manage dps dealt to hooked enemies
 	float hook_cancel_time;					// delay cancel on throw with smooth hook
 	float hook_reset_time;					// marker for grapple reset (decoupled from `attack_finished`)
+	float hook_throw_time;					// the player's weapon clock when the hook left; where from is in its pos2
 	float hook_pullspeed;					// accelerate grapple velocity
 	float hook_pullspeed_accel;				// number by which to increment velocity
 	char *last_rune;					// name of last rune we send to client
@@ -1296,6 +1306,7 @@ typedef struct gedict_s
 	float client_ping;
 	float client_predflags;
 	struct gedict_s *weapon_pred;
+	struct gedict_s *hook_pred;
 	int weapon_generation;
 // }
 

@@ -178,6 +178,7 @@
 
 #define EZCSQC_WEAPONINFO				1
 #define EZCSQC_PROJECTILE				2
+#define EZCSQC_HOOKINFO					3
 
 // message levels
 #define PRINT_LOW						0			// pickup messages
