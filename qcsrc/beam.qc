@@ -89,7 +89,7 @@ void Beam_Draw(void)
 	 * engine uses. Anything nearer the camera puts the first segment of the
 	 * bolt on the lens, which is what fills the screen with white.
 	 */
-	start = pmove_org;
+	start = pmove_org + hook_view_shift;
 	start_z += bound(-7, cvar("v_viewheight"), 4);
 
 	// A discharge underwater is not a beam; the server handles that case and we
