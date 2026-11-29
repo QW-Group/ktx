@@ -178,6 +178,7 @@
 
 #define ENT_WEAPONINFO					1
 #define ENT_PROJECTILE					2
+#define ENT_HOOKINFO					3
 
 // message levels
 #define PRINT_LOW						0			// pickup messages

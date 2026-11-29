@@ -982,6 +982,10 @@ void StatsToFile(void);
 
 // grapple.c
 void GrappleThrow(void);
+void HookPrediction_MarkSendFlags(void);
+void HookPrediction_Cleanup(void);
+qbool GrappleRidesPlayer(gedict_t *hook);
+qbool SendEntity_Projectile(int sendflags);
 void GrappleService(void);
 void GrappleReset(gedict_t *rhook);
 void CancelHook(gedict_t *owner);

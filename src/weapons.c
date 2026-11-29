@@ -84,6 +84,11 @@ qbool SendEntity_Projectile(int sendflags)
 	// A first send arrives with every bit set, also those that mean nothing here.
 	sendflags &= PROJECTILE_INITIAL;
 
+	if (streq(self->classname, "hook"))
+	{
+		sendflags |= PROJECTILE_HOOK;
+	}
+
 	if (self->pos1[0] == 0 && self->pos1[1] == 0 && self->pos1[2] == 0)
 	{
 		sendflags &= ~PROJECTILE_SPAWN_ORIGIN;
@@ -97,9 +102,19 @@ qbool SendEntity_Projectile(int sendflags)
 		WriteCoord(MSG_CSQC, self->s.v.origin[1]);
 		WriteCoord(MSG_CSQC, self->s.v.origin[2]);
 
-		WriteCoord(MSG_CSQC, self->s.v.velocity[0]);
-		WriteCoord(MSG_CSQC, self->s.v.velocity[1]);
-		WriteCoord(MSG_CSQC, self->s.v.velocity[2]);
+		if (GrappleRidesPlayer(self))
+		{
+			// it keeps its speed and is put back on the player every frame
+			WriteCoord(MSG_CSQC, 0);
+			WriteCoord(MSG_CSQC, 0);
+			WriteCoord(MSG_CSQC, 0);
+		}
+		else
+		{
+			WriteCoord(MSG_CSQC, self->s.v.velocity[0]);
+			WriteCoord(MSG_CSQC, self->s.v.velocity[1]);
+			WriteCoord(MSG_CSQC, self->s.v.velocity[2]);
+		}
 
 		WriteFloat(MSG_CSQC, g_globalvars.time);
 	}
@@ -2253,7 +2268,7 @@ void W_SetCurrentAmmo(void)
 				self->weaponmodel = "progs/v_axe.mdl";
 			}
 
-			self->weapon_index = 0;
+			self->weapon_index = 9;
 			self->s.v.weaponframe = 0;
 			if (vw_enabled)
 			{
