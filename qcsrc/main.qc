@@ -16,6 +16,7 @@ void CSQC_Init(float apilevel, string enginename, float engineversion)
 
 	Weapon_PrecacheAll();
 	Sound_Reset();
+	Hook_Init();
 	WeaponState_Reset();
 	Beam_Clear();
 
@@ -46,6 +47,10 @@ void CSQC_Ent_Update(float isnew)
 		Projectile_Parse(isnew);
 		break;
 
+	case EZCSQC_HOOKINFO:
+		Hook_Parse(isnew);
+		break;
+
 	default:
 		// Anything else means our idea of the stream has diverged from the
 		// server's, and every following byte is garbage.
@@ -57,6 +62,9 @@ void CSQC_Ent_Remove(void)
 {
 	if (autocvar_cl_predict_debug)
 		print(sprintf("csqc: server removed #%g\n", self.entnum));
+
+	if (self.entnum == hook_own_entnum)
+		hook_own_entnum = 0;
 
 	remove(self);
 }
@@ -97,13 +105,26 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	if (Pred_UpdatePlayer())
 		WeaponState_Discard();
 
+	Hook_FrameBegin();
+
 	/*
 	 * Replay first. addentities() runs the projectile predraws and turns beams
 	 * into render entities as it goes, so anything spawned or drawn after it
 	 * would not appear until the next frame.
 	 */
 	WeaponState_Replay();
+
+	/*
+	 * A hook that is pulling the player has moved them from where the engine's
+	 * prediction has them. The engine's view keeps its height, bob and kick,
+	 * and is moved by as much. Before anything is drawn: the beam starts at the
+	 * player, and projectiles ask how far from the view they are.
+	 */
+	if (hook_view_shift != '0 0 0')
+		setproperty(VF_ORIGIN, (vector)getproperty(VF_ORIGIN) + hook_view_shift);
+
 	Beam_Draw();
+	Hook_Draw();
 
 	addentities(MASK_ENGINE);
 
@@ -132,7 +153,11 @@ float CSQC_Event_Sound(float entnum, float channel, string soundname,
 
 	// Only ever silence our own weapon. While spectating, player_localentnum is
 	// the tracked player, whose sounds we are not predicting.
-	if (!player_playable || entnum != player_localentnum)
+	if (!player_playable)
+		return FALSE;
+
+	// Our hook makes its own sound where it lands.
+	if (entnum != player_localentnum && (!hook_own_entnum || entnum != hook_own_entnum))
 		return FALSE;
 
 	return Sound_Consume(soundname, channel);

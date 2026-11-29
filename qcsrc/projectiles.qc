@@ -46,6 +46,8 @@ enum
 .float	owner_num;		// entity number of the player who fired
 .float	sv_effects;		// the server's effect bits (SVEF_*), not the engine's
 .float	is_local;		// our own prediction, not an entity the server sent
+.float	is_hook;		// a grappling hook, which trails a chain to its owner
+.float	hook_custom;	// ... made of the star and chain models
 
 .float	endtime;		// server time a local projectile gives up at
 
@@ -163,6 +165,11 @@ static void Projectile_Classify(entity e)
 
 	if (e.modelflags & MF_ROCKET)
 		e.trail_fx = Projectile_TrailEffect(FALSE);
+
+	// The stock hook is the vore's missile and trails as one. ezQuake has no
+	// effect of that name for a csprogs to ask for, so there it has no trail.
+	if (e.is_hook && (e.modelflags & MF_TRACER3) && !engine_is_ezquake)
+		e.trail_fx = particleeffectnum("TR_VORESPIKE");
 }
 
 // Every projectile has its trail origin seeded when it is created, so this only
@@ -481,6 +488,95 @@ static void Projectile_MoveServerLinear(void)
 	setorigin(self, Projectile_Smoothed(Projectile_LinearOrigin(self)));
 }
 
+// ==========================================================================
+// Grappling hooks
+//
+// The server sends a hook as a projectile and leaves out the chain, which is
+// drawn here between the hook and its owner.
+// ==========================================================================
+
+static entity	chain_link;
+
+// Three links, a quarter, a half and three quarters of the way along.
+void Projectile_DrawChain(vector from, vector to, float custom)
+{
+	if (chain_link == world)
+		chain_link = spawn();
+
+	if (chain_link.hook_custom != custom + 1)
+	{
+		setmodel(chain_link, custom ? "progs/bit.mdl" : "progs/spike.mdl");
+		chain_link.hook_custom = custom + 1;
+	}
+
+	for (float i = 1; i <= 3; i++)
+	{
+		setorigin(chain_link, from + (to - from) * (i * 0.25));
+		addentity(chain_link);
+	}
+}
+
+/*
+ * The chains of the hooks the server has sent. Our own is left out while it is
+ * predicted; the prediction draws that one, see Hook_Draw.
+ *
+ * The server drops the chain of a hook that is pulling its owner once they are
+ * close. Whether it pulls is not sent, so a hook that has stopped stands for
+ * one that does.
+ */
+void Projectile_DrawChains(void)
+{
+	vector from, org;
+	float own;
+
+	for (entity e = world; (e = findfloat(e, is_hook, TRUE)); )
+	{
+		own = (player_playable && e.owner_num == player_localentnum);
+
+		if (own && hook_predicting)
+			continue;
+
+		from = pmove_org;
+
+		if (!own)
+		{
+			if (!(float)getentity(e.owner_num, GE_ACTIVE))
+				continue;
+
+			from = (vector)getentity(e.owner_num, GE_ORIGIN);
+		}
+
+		org = Projectile_LinearOrigin(e);
+
+		if (e.s_velocity == '0 0 0' && vlen(org - from) <= HOOK_CHAIN_MIN)
+			continue;
+
+		Projectile_DrawChain(from, org, e.hook_custom);
+	}
+}
+
+static float Projectile_PredrawHook(void)
+{
+	Projectile_MoveServerLinear();
+
+	// In a player it has no model. Our own, while it is predicted, is drawn
+	// from the prediction.
+	if (!self.modelindex
+		|| (hook_predicting && player_playable && self.owner_num == player_localentnum))
+	{
+		self.trail_org = self.origin;
+		return PREDRAW_NEXT;
+	}
+
+	// it spins until it lands
+	if (self.s_velocity != '0 0 0')
+		self.angles = HOOK_SPIN * time;
+
+	Projectile_EmitTrail();
+
+	return PREDRAW_AUTOADD;
+}
+
 /*
  * With cl_r2g a rocket is drawn with the grenade's model. Only the drawing
  * changes: the entity keeps its own model, and so its trail and its light.
@@ -512,6 +608,9 @@ static float Projectile_Draw(void)
 static float Projectile_Predraw(void)
 {
 	float view_dist;
+
+	if (self.is_hook)
+		return Projectile_PredrawHook();
 
 	if (!self.modelindex)
 		return PREDRAW_NEXT;
@@ -765,6 +864,7 @@ void Projectile_Parse(float isnew)
 	float sendflags = readbyte();
 	vector spawn_org, here;
 	float had_origin = FALSE, trail_from_muzzle = FALSE;
+	string model;
 
 	if (isnew)
 	{
@@ -773,6 +873,10 @@ void Projectile_Parse(float isnew)
 		self.is_local = FALSE;
 		Projectile_TraceWorldOnly(self);
 	}
+
+	// before the model is read: what it is decides how that is classified
+	if (sendflags & PROJECTILE_HOOK)
+		self.is_hook = TRUE;
 
 	if (sendflags & PROJECTILE_ORIGIN)
 	{
@@ -786,8 +890,13 @@ void Projectile_Parse(float isnew)
 	{
 		// Set the model by name so its flags come with it; those tell us
 		// whether this is a rocket or a grenade.
-		setmodel(self, modelnameforindex(readshort()));
+		model = modelnameforindex(readshort());
+		setmodel(self, model);
 		self.sv_effects = readshort();
+
+		// A hook in a player has no model; its chain is still the one it had.
+		if (self.is_hook && model != "")
+			self.hook_custom = (model == "progs/star.mdl");
 
 		Projectile_Classify(self);
 	}
@@ -849,6 +958,17 @@ void Projectile_Parse(float isnew)
 
 	if (!trail_from_muzzle)
 		self.trail_org = here;
+
+	// A hook is not taken over from a prediction: ours is predicted afresh on
+	// every frame, and this one is not drawn while it is. Its number tells the
+	// server's sounds for it from any other.
+	if (self.is_hook)
+	{
+		if (self.owner_num == player_localentnum)
+			hook_own_entnum = self.entnum;
+
+		return;
+	}
 
 	Projectile_TakeOver(self, here);
 }

@@ -65,10 +65,10 @@ typedef struct
 } weapon_t;
 
 /*
- * Indexed by the server's weapon_index. Slot 0 is the hook or "no weapon",
- * which is never predicted, so it is left empty.
+ * Indexed by the server's weapon_index. Slot 0 is "no weapon", which is never
+ * predicted, so it is left empty.
  */
-weapon_t weapons[9] =
+weapon_t weapons[10] =
 {
 	// 0: unused
 	{ "", 0, 0, 0, AMMO_NONE, 0, 0, { } },
@@ -195,6 +195,16 @@ weapon_t weapons[9] =
 			{ -4, ANIM_SOUND | ANIM_LGBEAM | ANIM_LTIME | ANIM_ATTACK | ANIM_BRANCH,
 			  "weapons/lhit.wav", "", "", '0 0 0', '0 0 0', 1, 0, 0.1 }
 		}
+	},
+
+	// 9: grappling hook. Only what selects it is here. It has no animation to
+	// walk: what it does is in hook.qc, and its model depends on the server,
+	// see Weapon_ModelIndex.
+	{
+		"", 0.1, 22, IT_HOOK, AMMO_NONE, 0, 1,
+		{
+			{ 0, ANIM_DEFAULT, "", "", "", '0 0 0', '0 0 0', 0, 0, 0 }
+		}
 	}
 };
 
@@ -214,6 +224,11 @@ float Weapon_ModelIndex(float idx)
 {
 	if (!Weapon_Valid(idx))
 		return 0;
+
+	// A server with the custom CTF models shows a star, and others the axe.
+	// Which is not known until the server says, so it is not cached.
+	if (weapons[idx].itemflag == IT_HOOK)
+		return getmodelindex(hook_custom_models ? "progs/v_star.mdl" : "progs/v_axe.mdl");
 
 	if (!weapon_modelindex[idx])
 		weapon_modelindex[idx] = getmodelindex(weapons[idx].model);
@@ -333,7 +348,8 @@ void Weapon_PrecacheAll(void)
 		if (!Weapon_Valid(w))
 			continue;
 
-		precache_model(weapons[w].model);
+		if (weapons[w].model != "")
+			precache_model(weapons[w].model);
 
 		for (float a = 0; a < weapons[w].anim_count; a++)
 		{

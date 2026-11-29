@@ -254,9 +254,21 @@ enum
 	SWITCH_UNRESOLVED	// cannot select it; drop the impulse
 };
 
+// The hook's reply to something that may have brought it back; see hook.qc.
+static void WeaponState_HookFinished(float finished)
+{
+	if (finished >= 0)
+		ws_predicted.attack_finished = finished;
+}
+
+static float WeaponState_HookInHand(void)
+{
+	return Weapon_ItemFlag(ws_predicted.weapon_index) == IT_HOOK;
+}
+
 static float WeaponState_Switch(float impulse)
 {
-	float idx;
+	float idx, hook;
 
 	// The server refuses to switch until the current animation finishes, and
 	// remembers the impulse until then.
@@ -264,6 +276,22 @@ static float WeaponState_Switch(float impulse)
 		return SWITCH_BLOCKED;
 
 	idx = Weapon_ForImpulse(impulse);
+
+	// In CTF, choosing the axe with the axe in hand chooses the hook.
+	if (idx && weapons[idx].itemflag == IT_AXE
+		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_AXE)
+	{
+		hook = Weapon_ForItem(IT_HOOK);
+
+		if (hook && WeaponState_CanSelect(hook))
+			idx = hook;
+	}
+	else if (idx && weapons[idx].itemflag == IT_HOOK && !WeaponState_HookInHand())
+	{
+		// Asking for the hook by name with another weapon in hand calls back
+		// one that is out, before the server looks at whether it is carried.
+		WeaponState_HookFinished(Hook_Selected(ws_predicted.client_time));
+	}
 
 	if (!idx)
 		return SWITCH_UNRESOLVED;
@@ -529,6 +557,15 @@ static void WeaponState_Attack(float buttons)
 	if (!(buttons & BUTTON_ATTACK))
 		return;
 
+	// The hook has no states. Held down it attacks ten times a second, and
+	// only the first of those throws it.
+	if (weapons[idx].itemflag == IT_HOOK)
+	{
+		ws_predicted.attack_finished = ws_predicted.client_time + HOOK_ATTACK_TIME;
+		WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
+		return;
+	}
+
 	// State 0 is where every weapon is entered: the idle state it returns to
 	// between shots, and the one it fires from. Not being an attack entry means
 	// this weapon does not fire at all.
@@ -559,10 +596,11 @@ static void WeaponState_Step(void)
 {
 	/*
 	 * The server has switched prediction off, usually because the round has not
-	 * started or the player is hooked. Keep the clock moving and hold the
-	 * weapon closed.
+	 * started, or the hook is in hand and is not one we predict. Keep the clock
+	 * moving and hold the weapon closed.
 	 */
-	if (!Pred_ServerAllows(ws_predicted.predflags))
+	if (!Pred_ServerAllows(ws_predicted.predflags)
+		|| (WeaponState_HookInHand() && !Hook_Predictable()))
 	{
 		ws_predicted.client_time += input_timelength;
 		ws_predicted.impulse = 0;
@@ -634,6 +672,7 @@ void WeaponState_Replay(void)
 
 	ws_predicted = ws_server;
 	ws_presented = ws_server;
+	Hook_ReplayBegin();
 
 	/*
 	 * Effects and the shown animation lag the newest prediction slightly, so a
@@ -658,7 +697,22 @@ void WeaponState_Replay(void)
 		frame_may_sound = ((f <= threshold) && (f > last_sound_frame));
 		frame_may_projectile = ((f <= threshold) && (f > last_projectile_frame));
 
+		/*
+		 * The hook goes round the weapon as it does on the server: what it does
+		 * to the player before they move, the weapon once they have, and then
+		 * the hook's own flight.
+		 */
+		Hook_SetFrame(f, f <= threshold);
+		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
+		                                      ws_predicted.client_time));
+
 		WeaponState_Step();
+
+		WeaponState_HookFinished(Hook_PostMove(WeaponState_HookInHand(),
+		                                       ws_predicted.client_time));
+
+		if (WeaponState_HookInHand() && Hook_Predictable())
+			ws_predicted.frame = Hook_ViewFrame();
 
 		if (f <= threshold)
 		{
@@ -669,6 +723,23 @@ void WeaponState_Replay(void)
 
 	frame_may_sound = FALSE;
 	frame_may_projectile = FALSE;
+
+	/*
+	 * The frame being assembled fires nothing, but it has moved the player as
+	 * far as it has got, and the engine's own prediction includes it. So the
+	 * hook follows it too, and what its pull comes to stays in step with the
+	 * view it is added to.
+	 */
+	if (getinputstate(clientcommandframe))
+	{
+		Hook_SetFrame(clientcommandframe, FALSE);
+		Hook_NewestBegin();
+		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
+		Hook_PostMove(WeaponState_HookInHand(),
+		              ws_predicted.client_time + input_timelength);
+	}
+
+	Hook_ReplayEnd();
 
 	if (autocvar_cl_predict_debug > 1)
 	{
@@ -695,6 +766,8 @@ static float WeaponState_Visible(void)
 	if (!Weapon_Valid(ws_presented.weapon_index))
 		return FALSE;
 	if (!Pred_ServerAllows(ws_presented.predflags))
+		return FALSE;
+	if (Weapon_ItemFlag(ws_presented.weapon_index) == IT_HOOK && !Hook_Predictable())
 		return FALSE;
 	if (!cvar("r_drawviewmodel"))
 		return FALSE;

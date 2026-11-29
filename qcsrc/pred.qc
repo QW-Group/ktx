@@ -100,7 +100,8 @@ void Pred_RecordOrigin(void)
 {
 	float slot = clientcommandframe & PRED_MASK;
 
-	origin_hist[slot] = pmove_org;
+	// with what the hook's pull came to on the last frame; see hook.qc
+	origin_hist[slot] = pmove_org + hook_view_shift;
 	origin_hist_frame[slot] = clientcommandframe;
 }
 
@@ -122,11 +123,12 @@ vector Pred_OriginForFrame(float f)
 
 float player_playable;	// alive, in play, not spectating
 
-// The item bits the player is carrying. STAT_ITEMS packs items2 above these,
-// so the low 23 are the ones that name a weapon.
+// The item bits the player is carrying. QuakeWorld packs four bits of
+// serverflags at the top of STAT_ITEMS, so the low 24 are the player's own;
+// the grappling hook is the highest of them.
 float Player_Items(void)
 {
-	return getstatbits(STAT_ITEMS, 0, 23);
+	return getstatbits(STAT_ITEMS, 0, 24);
 }
 
 /*

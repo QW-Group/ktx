@@ -66,6 +66,16 @@ void Sound_PlayPredicted(string sample, float chan)
 	sound(viewweapon, chan, sample, 1, ATTN_NONE);
 }
 
+// The same for a sound that comes from a place in the world.
+void Sound_PlayPredictedAt(string sample, float chan, vector org)
+{
+	if (!Pred_SoundEnabled())
+		return;
+
+	Sound_PushToken(sample, chan);
+	pointsound(org, sample, 1, ATTN_NORM);
+}
+
 /*
  * Take the token matching a sound the server is about to play, if we hold one.
  * Returns true when the caller should drop that sound as our own echo.

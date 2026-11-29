@@ -27,6 +27,7 @@
 
 const float EZCSQC_WEAPONINFO	= 1;
 const float EZCSQC_PROJECTILE	= 2;
+const float EZCSQC_HOOKINFO		= 3;
 
 // weapon state payload
 enumflags
@@ -52,7 +53,19 @@ enumflags
 	PROJECTILE_MODEL,
 	PROJECTILE_ANGLES,
 	PROJECTILE_OWNER,
-	PROJECTILE_SPAWN_ORIGIN
+	PROJECTILE_SPAWN_ORIGIN,
+	PROJECTILE_HOOK		// a grappling hook; a mark with nothing sent for it
+};
+
+// the state of the player's own grappling hook
+enumflags
+{
+	HOOKINFO_OUT,		// thrown and not yet back
+	HOOKINFO_ON,		// anchored, and pulling the player
+	HOOKINFO_HIDDEN,	// in a player, where it is not drawn
+	HOOKINFO_CUSTOM,	// the server uses the star and chain models
+	HOOKINFO_ONGROUND,	// the player, not the hook
+	HOOKINFO_NOPREDICT	// the haste rune changes its speeds
 };
 
 /*
@@ -89,7 +102,8 @@ enumflags
 	IT_ROCKET_LAUNCHER,
 	IT_LIGHTNING,
 	IT_AXE			= 4096,
-	IT_INVISIBILITY	= 524288
+	IT_INVISIBILITY	= 524288,
+	IT_HOOK			= 8388608
 };
 
 // temp entity number we peek at
@@ -184,6 +198,10 @@ const float MAX_SOUND_TOKENS	= 8;
 
 const float VIEWMODEL_BLEND_RATE	= 10;	// view model pose blend, per second
 
+// A grappling hook as it is drawn; how it flies and pulls is in hook.qc.
+const float HOOK_CHAIN_MIN		= 100;	// no chain on an anchored hook nearer than this
+const vector HOOK_SPIN			= '-250 -250 -250';
+
 const float BEAM_RANGE			= 600;
 const float BEAM_HOLD			= 0.3;	// keep re-issuing a predicted beam this long
 const float BEAM_SERVER_HOLD	= 0.15;	// treat the server's beam as live this long after one arrives
@@ -202,6 +220,8 @@ var float autocvar_cl_nopred_weapon			= 0;
 var float autocvar_cl_predict_weaponsound	= 1;
 var float autocvar_cl_predict_projectiles	= 1;
 var float autocvar_cl_predict_beam			= 1;
+// 0 shows the grappling hook and its pull as the server sends them
+var float autocvar_cl_predict_hook			= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces
 var float autocvar_cl_predict_debug			= 0;
@@ -218,3 +238,12 @@ var float autocvar_cl_r2g					= 0;
 entity	viewweapon;	// the entity carrying our predicted view model
 float	engine_is_ezquake;	// it differs from FTE in places; see where this is read
 float	sv_gravity;	// the server's, which csqc cannot otherwise see
+
+/*
+ * The player's own grappling hook, for the modules that are listed before the
+ * one that predicts it.
+ */
+float	hook_predicting;	// it is drawn from the prediction this frame
+vector	hook_view_shift;	// how far its pull has moved the player from where the engine has them
+float	hook_custom_models;	// the server uses the star and chain models
+float	hook_own_entnum;	// the server's entity for it, or 0
