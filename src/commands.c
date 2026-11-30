@@ -8066,7 +8066,7 @@ void downplayers(float type)
 
 void iplist_one(gedict_t *s, gedict_t *p)
 {
-	G_sprint(s, 2, "%15.15s %s %-18.18s\n", cl_ip(p), is_adm(p) ? "A" : " ", p->netname);
+	G_sprint(s, 2, "%15s %s %-18.18s\n", cl_ip(p), is_adm(p) ? "A" : " ", p->netname);
 }
 
 // ktpro (c)
