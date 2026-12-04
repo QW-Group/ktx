@@ -41,6 +41,219 @@ float DecreasePullSpeed(float currentSpeed, float decrAmount)
 	return newSpeed;
 }
 
+// Whether a hook is in a player. It has no model there, and is put where the
+// player is on every frame.
+qbool GrappleRidesPlayer(gedict_t *hook)
+{
+	if (!streq(hook->classname, "hook") || !hook->s.v.enemy)
+	{
+		return false;
+	}
+
+	return PROG_TO_EDICT(hook->s.v.enemy)->ct == ctPlayer;
+}
+
+/*
+ * What a client that predicts its own hook has to be told.
+ *
+ * It replays the commands the server has not seen yet on top of this, so it is
+ * the state as the next command will find it: the hook and whether it holds,
+ * what the smooth hook's pull has got up to, and where the player is and how
+ * fast, which is what the pull starts from. The engine reads all of it when it
+ * sends, not when it was marked for sending.
+ */
+static qbool HookPrediction_ClientReady(gedict_t *p)
+{
+	return IsAntilag1() && iKey(p, "csqcactive");
+}
+
+static int HookPrediction_Flags(gedict_t *owner)
+{
+	int flags = 0;
+
+	if (owner->hook_out && owner->hook && (owner->hook != world))
+	{
+		flags |= HOOKINFO_OUT;
+
+		if (owner->on_hook)
+		{
+			flags |= HOOKINFO_ON;
+		}
+
+		if (GrappleRidesPlayer(owner->hook))
+		{
+			flags |= HOOKINFO_HIDDEN;
+		}
+	}
+
+	if (k_ctf_custom_models)
+	{
+		flags |= HOOKINFO_CUSTOM;
+	}
+
+	if ((int)owner->s.v.flags & FL_ONGROUND)
+	{
+		flags |= HOOKINFO_ONGROUND;
+	}
+
+	if (owner->ctf_flag & CTF_RUNE_HST)
+	{
+		flags |= HOOKINFO_NOPREDICT;
+	}
+
+	return flags;
+}
+
+static qbool HookPrediction_SendEntity(int sendflags)
+{
+	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
+	gedict_t *hook;
+	int flags, i;
+
+	if ((owner != other) || !HookPrediction_ClientReady(owner))
+	{
+		return false;
+	}
+
+	flags = HookPrediction_Flags(owner);
+
+	WriteByte(MSG_CSQC, EZCSQC_HOOKINFO);
+	WriteByte(MSG_CSQC, flags);
+	WriteByte(MSG_CSQC, bound(0, cvar("k_ctf_hookstyle"), 255));
+	WriteFloat(MSG_CSQC, owner->hook_reset_time);
+
+	if (flags & HOOKINFO_OUT)
+	{
+		hook = owner->hook;
+
+		/*
+		 * Where and when it was thrown, for a hook in flight. Where it is now
+		 * depends on which side of a server frame this is sent, and a client
+		 * that flew it on from there would see it jump back and forth by a
+		 * frame's flight; from the throw it works out one steady path.
+		 */
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, hook->pos2[i]);
+		}
+
+		WriteFloat(MSG_CSQC, owner->hook_throw_time);
+
+		for (i = 0; i < 3; i++)
+		{
+			// in a player it keeps its speed and is put back on them every frame
+			WriteCoord(MSG_CSQC, (flags & HOOKINFO_HIDDEN) ? 0 : hook->s.v.velocity[i]);
+		}
+
+		// and where it is, which is what counts once it has landed
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, hook->s.v.origin[i]);
+		}
+
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, owner->s.v.origin[i]);
+		}
+
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+		}
+	}
+
+	if (flags & HOOKINFO_ON)
+	{
+		WriteFloat(MSG_CSQC, owner->hook_pullspeed);
+		WriteFloat(MSG_CSQC, owner->hook_pullspeed_accel);
+	}
+
+	return true;
+}
+
+// Whether the player's hook-state entity is still theirs; see
+// WeaponPrediction_EntValid().
+static qbool HookPrediction_EntValid(gedict_t *owner)
+{
+	gedict_t *info = owner->hook_pred;
+
+	return info && (info->s.v.owner == EDICT_TO_PROG(owner))
+			&& (info->SendEntity == (func_t)HookPrediction_SendEntity);
+}
+
+void HookPrediction_Cleanup(void)
+{
+	if (HookPrediction_EntValid(self))
+	{
+		ent_remove(self->hook_pred);
+	}
+
+	self->hook_pred = NULL;
+}
+
+// Called for a player once their command has been run.
+void HookPrediction_MarkSendFlags(void)
+{
+	gedict_t *info;
+	int flags, style;
+
+	if (!HookPrediction_ClientReady(self))
+	{
+		return;
+	}
+
+	if (!HookPrediction_EntValid(self))
+	{
+		self->hook_pred = NULL;
+
+		// only for a player who has a hook, and where it can be sent at all
+		if (!((int)self->s.v.items & IT_HOOK) || !ExtFieldCanSetSendEntity() || !HAVEEXTENSION(G_SETSENDNEEDED))
+		{
+			return;
+		}
+
+		info = spawn();
+		info->s.v.owner = EDICT_TO_PROG(self);
+		info->s.v.weapon = -1;
+		ExtFieldSetSendEntity(info, (func_t)HookPrediction_SendEntity);
+		ExtFieldSetPvsFlags(info, 3);
+		self->hook_pred = info;
+	}
+
+	info = self->hook_pred;
+	flags = HookPrediction_Flags(self);
+	style = cvar("k_ctf_hookstyle");
+
+	// While the hook is out something moves on every frame. Otherwise it is
+	// sent when it changes; weapon, impulse and ltime hold what was last sent.
+	if (!(flags & HOOKINFO_OUT) && (info->s.v.weapon == flags) && (info->s.v.impulse == style)
+			&& (info->s.v.ltime == self->hook_reset_time))
+	{
+		return;
+	}
+
+	info->s.v.weapon = flags;
+	info->s.v.impulse = style;
+	info->s.v.ltime = self->hook_reset_time;
+	SetSendNeeded(info, 1, NUM_FOR_EDICT(self));
+}
+
+// The chain is drawn by a client that runs csqc, from the hook and its owner,
+// so the links are not sent to one.
+static qbool SendEntity_HookLink(int sendflags)
+{
+	return false;
+}
+
+// Tell csqc clients again where the hook is, and what it looks like.
+static void GrappleSendAgain(gedict_t *hook, int sendflags)
+{
+	if (hook->SendEntity)
+	{
+		SetSendNeeded(hook, sendflags, 0);
+	}
+}
+
 //
 // GrappleReset - Removes the hook and resets its owner's state.
 //                 expects a pointer to the hook
@@ -61,16 +274,17 @@ void GrappleReset(gedict_t *rhook)
 
 	if (cvar("k_ctf_hookstyle") == 1)
 	{
-		owner->attack_finished = (self->ctf_flag & CTF_RUNE_HST) ? 
-			g_globalvars.time + ((HOOK_FIRE_RATE / 2) / cvar("k_ctf_rune_power_hst")) : g_globalvars.time + (HOOK_FIRE_RATE / 2);
-		owner->hook_reset_time = (self->ctf_flag & CTF_RUNE_HST) ? 
-			g_globalvars.time + (HOOK_FIRE_RATE / cvar("k_ctf_rune_power_hst")) : g_globalvars.time + HOOK_FIRE_RATE;
+		// attack_finished runs on the owner's weapon clock
+		owner->attack_finished = (self->ctf_flag & CTF_RUNE_HST) ? WeaponTime(owner->client_time) + ((HOOK_FIRE_RATE / 2) / cvar("k_ctf_rune_power_hst")) : WeaponTime(owner->client_time) + (HOOK_FIRE_RATE / 2);
+		// as does hook_reset_time: in the server's own time with sv_antilag 0 or 2
+		owner->hook_reset_time = (self->ctf_flag & CTF_RUNE_HST) ?
+			WeaponTime(owner->client_time) + (HOOK_FIRE_RATE / cvar("k_ctf_rune_power_hst")) : WeaponTime(owner->client_time) + HOOK_FIRE_RATE;
 	}
 
 	else
 	{
-		owner->attack_finished = g_globalvars.time;
-		owner->hook_reset_time = g_globalvars.time;
+		owner->attack_finished = WeaponTime(owner->client_time);
+		owner->hook_reset_time = WeaponTime(owner->client_time);
 	}
 
 	rhook->think = (func_t) SUB_Remove;
@@ -135,6 +349,11 @@ void GrappleTrack(void)
 		VectorCopy(enemy->s.v.velocity, self->s.v.velocity);
 	}
 
+	if (enemy != world)
+	{
+		GrappleSendAgain(self, PROJECTILE_ORIGIN);
+	}
+
 	self->s.v.nextthink = next_frame();
 }
 
@@ -161,6 +380,11 @@ gedict_t* MakeLink(void)
 
 	setorigin(newmis, PASSVEC3(self->s.v.origin));
 	setsize(newmis, 0, 0, 0, 0, 0, 0);
+
+	if (IsAntilag1())
+	{
+		ExtFieldSetSendEntity(newmis, (func_t)SendEntity_HookLink);
+	}
 
 	return newmis;
 }
@@ -341,6 +565,8 @@ void GrappleAnchor(void)
 		SetVector(self->s.v.avelocity, 0, 0, 0);
 	}
 
+	GrappleSendAgain(self, PROJECTILE_ORIGIN | PROJECTILE_MODEL);
+
 	if (!owner->s.v.button0)
 	{
 		GrappleReset(self);
@@ -431,7 +657,7 @@ void GrappleThrow(void)
 {
 	float hasteMultiplier, throwSpeed;
 
-	if (self->hook_out || self->hook_reset_time > g_globalvars.time) // only throw once & wait for cooldown time to complete
+	if (self->hook_out || self->hook_reset_time > WeaponTime(self->client_time)) // only throw once & wait for cooldown time to complete
 	{
 		return;
 	}
@@ -504,4 +730,19 @@ void GrappleThrow(void)
 				self->s.v.origin[2] + g_globalvars.v_forward[2] * 16 + 16);
 	setsize(newmis, 0, 0, 0, 0, 0, 0);
 	self->hook_out = true;
+	VectorCopy(newmis->s.v.origin, newmis->pos2);
+	self->hook_throw_time = self->client_time;
+
+	/*
+	 * With sv_antilag 1 a csqc client is sent the hook as it is sent other
+	 * projectiles, and draws the chain itself. The hook is not moved on by the
+	 * thrower's latency as they are: what it does is move the thrower, and it
+	 * lands on the command a predicting client expects when it flies in step
+	 * with the commands.
+	 */
+	if (IsAntilag1())
+	{
+		ExtFieldSetSendEntity(newmis, (func_t)SendEntity_Projectile);
+		SetSendNeeded(newmis, PROJECTILE_INITIAL, 0);
+	}
 }
