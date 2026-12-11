@@ -1655,62 +1655,36 @@ qbool WeaponPrediction_SendEntity(int sendflags)
 	}
 
 	/*
-	 * The mirror fields are updated before SetSendNeeded(), so a late first
-	 * callback can otherwise look like a tiny delta. Force one complete
-	 * owner baseline the first time this CSQC entity is actually serialized.
+	 * All of it goes every time, whatever has changed since the last. The
+	 * client starts its replay from each update as it stands, and a packet is
+	 * lost now and then. Were only what changed sent, the one with a new
+	 * attack_finished could be lost and those after it bring only the clock,
+	 * until the engine sent the lost one again a round trip later; from the
+	 * new clock and the old attack_finished the client would predict again the
+	 * shot the server has already fired. The flags stay, for the client to
+	 * read the fields by.
 	 */
-	if (!wep->cnt)
-	{
-		sendflags |= WEAPONINFO_INDEX | WEAPONINFO_AMMO_SHELLS | WEAPONINFO_AMMO_NAILS | WEAPONINFO_AMMO_ROCKETS | WEAPONINFO_AMMO_CELLS | WEAPONINFO_ATTACK | WEAPONINFO_TIMING | WEAPONINFO_PRED_PING;
-		wep->cnt = 1;
-	}
-
-	sendflags &= WEAPONINFO_INDEX | WEAPONINFO_AMMO_SHELLS | WEAPONINFO_AMMO_NAILS | WEAPONINFO_AMMO_ROCKETS | WEAPONINFO_AMMO_CELLS | WEAPONINFO_ATTACK | WEAPONINFO_TIMING | WEAPONINFO_PRED_PING;
-
 	WriteByte(MSG_CSQC, ENT_WEAPONINFO);
-	WriteByte(MSG_CSQC, sendflags);
+	WriteByte(MSG_CSQC, WEAPONINFO_ALL);
 
-	if (sendflags & WEAPONINFO_INDEX)
-	{
-		WriteByte(MSG_CSQC, owner->s.v.impulse);
-		// The respawn generation rides in the weapon index's upper four bits.
-		WriteByte(MSG_CSQC, (owner->weapon_generation << WEAPONINFO_GENERATION_SHIFT) | ((int)owner->weapon_index & WEAPONINFO_WEAPON_MASK));
-	}
-	if (sendflags & WEAPONINFO_AMMO_SHELLS)
-	{
-		WriteByte(MSG_CSQC, owner->s.v.ammo_shells);
-	}
-	if (sendflags & WEAPONINFO_AMMO_NAILS)
-	{
-		WriteByte(MSG_CSQC, owner->s.v.ammo_nails);
-	}
-	if (sendflags & WEAPONINFO_AMMO_ROCKETS)
-	{
-		WriteByte(MSG_CSQC, owner->s.v.ammo_rockets);
-	}
-	if (sendflags & WEAPONINFO_AMMO_CELLS)
-	{
-		WriteByte(MSG_CSQC, owner->s.v.ammo_cells);
-	}
+	WriteByte(MSG_CSQC, owner->s.v.impulse);
+	// The respawn generation rides in the weapon index's upper four bits.
+	WriteByte(MSG_CSQC, (owner->weapon_generation << WEAPONINFO_GENERATION_SHIFT) | ((int)owner->weapon_index & WEAPONINFO_WEAPON_MASK));
 
-	if (sendflags & WEAPONINFO_ATTACK)
-	{
-		WriteFloat(MSG_CSQC, owner->attack_finished);
-		WriteFloat(MSG_CSQC, owner->client_nextthink);
-		WriteByte(MSG_CSQC, owner->client_thinkindex);
-	}
+	WriteByte(MSG_CSQC, owner->s.v.ammo_shells);
+	WriteByte(MSG_CSQC, owner->s.v.ammo_nails);
+	WriteByte(MSG_CSQC, owner->s.v.ammo_rockets);
+	WriteByte(MSG_CSQC, owner->s.v.ammo_cells);
 
-	if (sendflags & WEAPONINFO_TIMING)
-	{
-		WriteFloat(MSG_CSQC, owner->client_time);
-		WriteByte(MSG_CSQC, owner->s.v.weaponframe);
-	}
+	WriteFloat(MSG_CSQC, owner->attack_finished);
+	WriteFloat(MSG_CSQC, owner->client_nextthink);
+	WriteByte(MSG_CSQC, owner->client_thinkindex);
 
-	if (sendflags & WEAPONINFO_PRED_PING)
-	{
-		WriteByte(MSG_CSQC, owner->client_predflags);
-		WriteByte(MSG_CSQC, owner->client_ping);
-	}
+	WriteFloat(MSG_CSQC, owner->client_time);
+	WriteByte(MSG_CSQC, owner->s.v.weaponframe);
+
+	WriteByte(MSG_CSQC, owner->client_predflags);
+	WriteByte(MSG_CSQC, owner->client_ping);
 
 	return true;
 }
@@ -1727,7 +1701,6 @@ static qbool WeaponPrediction_EntValid(gedict_t *wep)
 void WeaponPrediction_MarkSendFlags(void)
 {
 	gedict_t *wep = self->weapon_pred;
-	int sendflags = WEAPONINFO_TIMING;
 
 	if (!WeaponPrediction_EntValid(wep))
 	{
@@ -1745,50 +1718,8 @@ void WeaponPrediction_MarkSendFlags(void)
 		return;
 	}
 
-	if (wep->s.v.impulse != self->s.v.impulse || wep->s.v.weapon != self->weapon_index)
-	{
-		sendflags |= WEAPONINFO_INDEX;
-		wep->s.v.impulse = self->s.v.impulse;
-		wep->s.v.weapon = self->weapon_index;
-	}
-
-	if (wep->s.v.ammo_shells != self->s.v.ammo_shells)
-	{
-		sendflags |= WEAPONINFO_AMMO_SHELLS;
-		wep->s.v.ammo_shells = self->s.v.ammo_shells;
-	}
-	if (wep->s.v.ammo_nails != self->s.v.ammo_nails)
-	{
-		sendflags |= WEAPONINFO_AMMO_NAILS;
-		wep->s.v.ammo_nails = self->s.v.ammo_nails;
-	}
-	if (wep->s.v.ammo_rockets != self->s.v.ammo_rockets)
-	{
-		sendflags |= WEAPONINFO_AMMO_ROCKETS;
-		wep->s.v.ammo_rockets = self->s.v.ammo_rockets;
-	}
-	if (wep->s.v.ammo_cells != self->s.v.ammo_cells)
-	{
-		sendflags |= WEAPONINFO_AMMO_CELLS;
-		wep->s.v.ammo_cells = self->s.v.ammo_cells;
-	}
-
-	if (wep->attack_finished != self->attack_finished || wep->client_think != self->client_think || wep->client_nextthink != self->client_nextthink)
-	{
-		sendflags |= WEAPONINFO_ATTACK;
-		wep->attack_finished = self->attack_finished;
-		wep->client_think = self->client_think;
-		wep->client_nextthink = self->client_nextthink;
-	}
-
-	if (wep->client_predflags != self->client_predflags || wep->client_ping != self->client_ping)
-	{
-		sendflags |= WEAPONINFO_PRED_PING;
-		wep->client_predflags = self->client_predflags;
-		wep->client_ping = self->client_ping;
-	}
-
-	SetSendNeeded(wep, sendflags, NUM_FOR_EDICT(self));
+	// the whole state after every command; see WeaponPrediction_SendEntity()
+	SetSendNeeded(wep, WEAPONINFO_ALL, NUM_FOR_EDICT(self));
 }
 
 void WeaponPrediction_ResetBaseline(void)
@@ -1800,18 +1731,7 @@ void WeaponPrediction_ResetBaseline(void)
 		return;
 	}
 
-	// A full baseline starts a new client prediction generation after respawn.
-	wep->s.v.impulse = self->s.v.impulse;
-	wep->s.v.weapon = self->weapon_index;
-	wep->s.v.ammo_shells = self->s.v.ammo_shells;
-	wep->s.v.ammo_nails = self->s.v.ammo_nails;
-	wep->s.v.ammo_rockets = self->s.v.ammo_rockets;
-	wep->s.v.ammo_cells = self->s.v.ammo_cells;
-	wep->attack_finished = self->attack_finished;
-	wep->client_think = self->client_think;
-	wep->client_nextthink = self->client_nextthink;
-	wep->client_predflags = self->client_predflags;
-	wep->client_ping = self->client_ping;
+	// The state after a respawn starts a new client prediction generation.
 	SetSendNeeded(wep, SENDFLAGS_ALL, NUM_FOR_EDICT(self));
 }
 
@@ -1844,19 +1764,6 @@ void WeaponPrediction_CreateEnt(void)
 
 	wep_values = spawn();
 	wep_values->s.v.owner = EDICT_TO_PROG(self);
-	/* Force the first delta pass to include all baseline weapon state. */
-	wep_values->s.v.impulse = -1;
-	wep_values->s.v.weapon = -1;
-	wep_values->s.v.ammo_shells = -1;
-	wep_values->s.v.ammo_nails = -1;
-	wep_values->s.v.ammo_rockets = -1;
-	wep_values->s.v.ammo_cells = -1;
-	wep_values->attack_finished = -1;
-	wep_values->client_think = -1;
-	wep_values->client_nextthink = -1;
-	wep_values->client_predflags = -1;
-	wep_values->client_ping = -1;
-	wep_values->cnt = 0;
 	ExtFieldSetSendEntity(wep_values, (func_t)WeaponPrediction_SendEntity);
 	ExtFieldSetPvsFlags(wep_values, 3);
 	if (WeaponPrediction_ClientReady(self))
