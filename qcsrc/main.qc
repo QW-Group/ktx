@@ -16,6 +16,7 @@ void CSQC_Init(float apilevel, string enginename, float engineversion)
 
 	Weapon_PrecacheAll();
 	Sound_Reset();
+	Move_Init();
 	Hook_Init();
 	WeaponState_Reset();
 	Beam_Clear();
@@ -49,6 +50,10 @@ void CSQC_Ent_Update(float isnew)
 
 	case ENT_HOOKINFO:
 		Hook_Parse(isnew);
+		break;
+
+	case ENT_MOVEINFO:
+		Move_Parse(isnew);
 		break;
 
 	default:
@@ -105,6 +110,7 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	if (Pred_UpdatePlayer())
 		WeaponState_Discard();
 
+	Move_FrameBegin();
 	Hook_FrameBegin();
 
 	/*
@@ -115,13 +121,14 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	WeaponState_Replay();
 
 	/*
-	 * A hook that is pulling the player has moved them from where the engine's
-	 * prediction has them. The engine's view keeps its height, bob and kick,
-	 * and is moved by as much. Before anything is drawn: the beam starts at the
-	 * player, and projectiles ask how far from the view they are.
+	 * What the replay did to the player, a hook's pull, has moved them from
+	 * where the engine's prediction has them. The engine's view keeps its
+	 * height, bob and kick, and is moved by as much. Before anything is drawn:
+	 * the beam starts at the player, and projectiles ask how far from the view
+	 * they are.
 	 */
-	if (hook_view_shift != '0 0 0')
-		setproperty(VF_ORIGIN, (vector)getproperty(VF_ORIGIN) + hook_view_shift);
+	if (move_view_shift != '0 0 0')
+		setproperty(VF_ORIGIN, (vector)getproperty(VF_ORIGIN) + move_view_shift);
 
 	Beam_Draw();
 	Hook_Draw();
