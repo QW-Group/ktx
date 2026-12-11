@@ -1870,6 +1870,120 @@ void WeaponPrediction_CreateEnt(void)
 #endif
 }
 
+/*
+ * How the player moves, as the last command the server ran left them, for a
+ * client that replays the commands after it with what its engine's prediction
+ * leaves out, such as a hook's pull. It is small and changes on nearly every
+ * command, so it is sent whole after each one; the engine reads it when it
+ * sends, and sends it all again after a packet is lost.
+ */
+static qbool MovePrediction_SendEntity(int sendflags)
+{
+	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
+	int flags = 0;
+	int i;
+
+	if ((owner != other) || !WeaponPrediction_ClientReady(owner))
+	{
+		return false;
+	}
+
+	if ((int)owner->s.v.flags & FL_ONGROUND)
+	{
+		flags |= MOVEINFO_ONGROUND;
+	}
+
+	/*
+	 * The engine's jump_held, which keeps a jump that is held from going off
+	 * again on landing: a jump from the ground sets it and letting go clears
+	 * it. FL_JUMPRELEASED is the other way round at the same points, except
+	 * that a broken ankle clears it without the button down, so the button is
+	 * asked too: the command's own, as PlayerJump clears button2 when a jump
+	 * starts.
+	 */
+	if (owner->jump_button && !((int)owner->s.v.flags & FL_JUMPRELEASED))
+	{
+		flags |= MOVEINFO_JUMPHELD;
+	}
+
+	WriteByte(MSG_CSQC, ENT_MOVEINFO);
+	WriteByte(MSG_CSQC, flags);
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteCoord(MSG_CSQC, owner->s.v.origin[i]);
+	}
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+	}
+
+	return true;
+}
+
+// Whether the player's movement entity is still theirs; see
+// WeaponPrediction_EntValid().
+static qbool MovePrediction_EntValid(gedict_t *info)
+{
+	return info && (info->s.v.owner == EDICT_TO_PROG(self))
+			&& (info->SendEntity == (func_t)MovePrediction_SendEntity);
+}
+
+static void MovePrediction_Cleanup(void)
+{
+	if (MovePrediction_EntValid(self->move_pred))
+	{
+		ent_remove(self->move_pred);
+	}
+
+	self->move_pred = NULL;
+}
+
+static void MovePrediction_CreateEnt(void)
+{
+#ifdef CSQC_SUPPORT
+	gedict_t *info;
+
+	// see WeaponPrediction_CreateEnt()
+	if (!ExtFieldCanSetSendEntity() || !HAVEEXTENSION(G_SETSENDNEEDED))
+	{
+		self->move_pred = NULL;
+		return;
+	}
+
+	info = spawn();
+	info->s.v.owner = EDICT_TO_PROG(self);
+	ExtFieldSetSendEntity(info, (func_t)MovePrediction_SendEntity);
+	ExtFieldSetPvsFlags(info, 3);
+	self->move_pred = info;
+#else
+	// a build without CSQC support sends nothing
+	self->move_pred = NULL;
+#endif
+}
+
+// Called for a player once their command has been run.
+static void MovePrediction_MarkSendFlags(void)
+{
+	if (!WeaponPrediction_ClientReady(self))
+	{
+		return;
+	}
+
+	if (!MovePrediction_EntValid(self->move_pred))
+	{
+		MovePrediction_CreateEnt();
+
+		if (!self->move_pred)
+		{
+			return;
+		}
+	}
+
+	SetSendNeeded(self->move_pred, 1, NUM_FOR_EDICT(self));
+}
+
 ////////////////
 // GlobalParams:
 // time
@@ -3318,6 +3432,7 @@ void ClientDisconnect(void)
 	antilag_delete_player(self);
 	WeaponPrediction_Cleanup();
 	HookPrediction_Cleanup();
+	MovePrediction_Cleanup();
 
 // s: added conditional function call here
 	if (self->k_kicking)
@@ -4003,6 +4118,9 @@ void PlayerPreThink(void)
 	self->client_time += g_globalvars.frametime;
 	self->client_lastupdated = g_globalvars.time;
 	time_corrected = g_globalvars.time;
+
+	// before PlayerJump clears it; see MovePrediction_SendEntity()
+	self->jump_button = self->s.v.button2;
 
 	if (self->sc_stats && self->sc_stats_time && (self->sc_stats_time <= g_globalvars.time)
 			&& (match_in_progress != 1) && !isRACE())
@@ -4935,6 +5053,7 @@ void PlayerPostThink(void)
 		self->client_predflags = PRDFL_FORCEOFF;
 	WeaponPrediction_MarkSendFlags();
 	HookPrediction_MarkSendFlags();
+	MovePrediction_MarkSendFlags();
 
 	race_player_post_think();
 

@@ -58,9 +58,10 @@ qbool GrappleRidesPlayer(gedict_t *hook)
  *
  * It replays the commands the server has not seen yet on top of this, so it is
  * the state as the next command will find it: the hook and whether it holds,
- * what the smooth hook's pull has got up to, and where the player is and how
- * fast, which is what the pull starts from. The engine reads all of it when it
- * sends, not when it was marked for sending.
+ * and what the smooth hook's pull has got up to. Where the player is and how
+ * fast, which is what the pull starts from, is sent with their movement; see
+ * MovePrediction_SendEntity(). The engine reads all of it when it sends, not
+ * when it was marked for sending.
  */
 static qbool HookPrediction_ClientReady(gedict_t *p)
 {
@@ -89,11 +90,6 @@ static int HookPrediction_Flags(gedict_t *owner)
 	if (k_ctf_custom_models)
 	{
 		flags |= HOOKINFO_CUSTOM;
-	}
-
-	if ((int)owner->s.v.flags & FL_ONGROUND)
-	{
-		flags |= HOOKINFO_ONGROUND;
 	}
 
 	if (owner->ctf_flag & CTF_RUNE_HST)
@@ -149,16 +145,6 @@ static qbool HookPrediction_SendEntity(int sendflags)
 		for (i = 0; i < 3; i++)
 		{
 			WriteCoord(MSG_CSQC, hook->s.v.origin[i]);
-		}
-
-		for (i = 0; i < 3; i++)
-		{
-			WriteCoord(MSG_CSQC, owner->s.v.origin[i]);
-		}
-
-		for (i = 0; i < 3; i++)
-		{
-			WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
 		}
 	}
 

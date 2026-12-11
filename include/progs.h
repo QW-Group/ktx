@@ -806,8 +806,15 @@ typedef struct fb_entvars_s {
 #define HOOKINFO_ON					(1 << 1) // anchored, and pulling the player
 #define HOOKINFO_HIDDEN				(1 << 2) // in a player, where it is not drawn
 #define HOOKINFO_CUSTOM				(1 << 3) // k_ctf_custom_models
-#define HOOKINFO_ONGROUND			(1 << 4) // the player, not the hook
 #define HOOKINFO_NOPREDICT			(1 << 5) // the haste rune changes its speeds
+
+// how a player moves, as sent to that player
+#define MOVEINFO_ONGROUND			(1 << 0)
+#define MOVEINFO_JUMPHELD			(1 << 1) // the engine's jump_held: a jump has started and is still held
+#define MOVEINFO_SCALE				(1 << 2) // kick_scale follows; it is 1 when it does not
+/* How many of the player's own splashes are pending rides above the flags. */
+#define MOVEINFO_SPLASH_SHIFT		3
+#define MOVEINFO_SPLASH_MASK		0x03
 
 struct gedict_s;
 typedef struct antilag_s
@@ -1111,6 +1118,7 @@ typedef struct gedict_s
 	int i_agmr; 							// Instagib AirGib Master rune
 
 	qbool was_jump;
+	qbool jump_button;						// the command's own button2, which PlayerJump clears as a jump starts
 
 // { wreg
 	qbool wreg_attack;						// client simulate +attack via "cmd wreg" feature
@@ -1307,6 +1315,7 @@ typedef struct gedict_s
 	float client_predflags;
 	struct gedict_s *weapon_pred;
 	struct gedict_s *hook_pred;
+	struct gedict_s *move_pred;
 	int weapon_generation;
 // }
 
