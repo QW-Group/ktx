@@ -69,6 +69,19 @@ void W_Precache(void)
 
 void W_FireSpikes(float ox);
 void W_FireLightning(void);
+void GrenadeExplode(void);
+
+/*
+ * Whether a grenade goes off when its nextthink comes: while its think is its
+ * fuse. In dmm4's grenade mode it is removed then instead, and while the bots
+ * keep an eye on it the think is theirs, which comes round every 0.05 s until it
+ * puts the fuse back.
+ */
+static qbool GrenadeOnFuse(gedict_t *e)
+{
+	return streq(e->classname, "grenade") && (e->think == (func_t) GrenadeExplode);
+}
+
 qbool SendEntity_Projectile(int sendflags)
 {
 	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
@@ -91,11 +104,11 @@ qbool SendEntity_Projectile(int sendflags)
 	}
 	/*
 	 * The owner's client, which predicts the kick of its splash, is told when
-	 * it was fired on their weapon clock. That goes with the owner, which a
-	 * first send carries.
+	 * it was fired on their weapon clock, and for a grenade when its fuse runs
+	 * out. That goes with the owner, which a first send carries.
 	 */
 	else if ((sendflags & PROJECTILE_OWNER) && (owner == other) && IsAntilag1()
-			&& streq(self->classname, "rocket") && self->fire_clock)
+			&& (streq(self->classname, "rocket") || GrenadeOnFuse(self)) && self->fire_clock)
 	{
 		sendflags |= PROJECTILE_CLOCKS;
 	}
@@ -159,7 +172,7 @@ qbool SendEntity_Projectile(int sendflags)
 	{
 		WriteFloat(MSG_CSQC, self->fire_clock);
 		// the server time it explodes at; a rocket explodes where it hits
-		WriteFloat(MSG_CSQC, 0);
+		WriteFloat(MSG_CSQC, GrenadeOnFuse(self) ? self->s.v.nextthink : 0);
 	}
 
 	return true;
@@ -1752,8 +1765,23 @@ void W_FireLightning(void)
 
 //=============================================================================
 
-void GrenadeExplode(void)
+/*
+ * A grenade goes off, as its fuse runs out or as it hits something that takes
+ * aim damage.
+ *
+ * When the fuse runs out, an owner whose splash is timed on their weapon clock
+ * gets theirs apart from everyone else, from where the grenade went off, once
+ * their clock is as far past the shot as the fuse is long; see OwnSplashLand().
+ * Their client can then predict its kick, as it does a rocket's. The catch-up
+ * took its time off the fuse, so the fuse runs out about that much before then
+ * on their clock. A grenade that goes off as it hits someone is not predicted,
+ * and its splash hurts everyone at once as it always has.
+ */
+static void GrenadeDetonate(qbool fuse)
 {
+	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
+	gedict_t *splash;
+
 	if (self->voided)
 	{
 		return;
@@ -1768,6 +1796,18 @@ void GrenadeExplode(void)
 	{
 		T_RadiusDamage(self, PROG_TO_EDICT(self->s.v.owner), 60, world, dtGL);
 	}
+	else if (fuse && self->fire_clock && OwnSplashOnClock(owner))
+	{
+		T_RadiusDamage_Ignore2(self, owner, 120, world, owner, dtGL);
+
+		splash = spawn();
+		trap_setorigin(NUM_FOR_EDICT(splash), PASSVEC3(self->s.v.origin));
+		splash->s.v.owner = self->s.v.owner;
+		splash->deathtype = dtGL;
+
+		// the fuse W_FireGrenade() lights
+		OwnSplashLand(splash, owner, self->fire_clock, self->fire_clock + 2.5f);
+	}
 	else
 	{
 		T_RadiusDamage(self, PROG_TO_EDICT(self->s.v.owner), 120, world, dtGL);
@@ -1781,6 +1821,15 @@ void GrenadeExplode(void)
 	trap_multicast(PASSVEC3(self->s.v.origin), MULTICAST_PHS);
 
 	ent_remove(self);
+}
+
+/*
+ * A grenade's think, which is its fuse. The bots' think hands back to it when
+ * it runs out; see GrenadeOnFuse().
+ */
+void GrenadeExplode(void)
+{
+	GrenadeDetonate(true);
 }
 
 void GrenadeTouch(void)
@@ -1807,7 +1856,7 @@ void GrenadeTouch(void)
 
 	if (other->s.v.takedamage == DAMAGE_AIM)
 	{
-		GrenadeExplode();
+		GrenadeDetonate(false);
 
 		return;
 	}
@@ -1912,6 +1961,9 @@ void W_FireGrenade(void)
 	setsize(newmis, 0, 0, 0, 0, 0, 0);
 	setorigin(newmis, PASSVEC3(self->s.v.origin));
 	VectorCopy(newmis->s.v.origin, newmis->pos1);
+
+	// the clock the owner's splash from its fuse is timed from, as a rocket's is
+	newmis->fire_clock = self->client_time;
 
 	antilag_lagmove_all_proj_bounce(self, newmis);
 	ScheduleProjectileSendIfLive(newmis);
