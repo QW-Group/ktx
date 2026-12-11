@@ -43,6 +43,14 @@ enum
 .float	s_time;
 
 .float	owner_num;		// entity number of the player who fired
+.vector	s_spawn_origin;	// where the server says it was fired from, if it says
+/*
+ * For our own, as the server sends them: our weapon clock when it was fired,
+ * and the server time it explodes at, which is 0 for one that explodes where it
+ * hits. Both are 0 when the server has not sent them.
+ */
+.float	fire_clock;
+.float	explode_time;
 .float	sv_effects;		// the server's effect bits (SVEF_*), not the engine's
 .float	is_local;		// our own prediction, not an entity the server sent
 .float	is_hook;		// a grappling hook, which trails a chain to its owner
@@ -664,6 +672,32 @@ static float Projectile_Predraw(void)
 // ==========================================================================
 
 /*
+ * Where the shot an animation state fires leaves from, for a player at org,
+ * and how fast it goes, as the server works them out. The input_* globals hold
+ * the command that fires it.
+ */
+vector Projectile_Muzzle(float widx, float a, float predflags, vector org)
+{
+	vector off = Weapon_ProjectileOffset(widx, predflags, weapons[widx].anim[a].proj_off);
+
+	makevectors(Weapon_AimAngles(widx, input_angles));
+
+	org += v_right * off_x + v_forward * off_y;
+	org_z += off_z;
+	return org;
+}
+
+vector Projectile_LaunchVelocity(float widx, float a, float predflags)
+{
+	vector vel = weapons[widx].anim[a].proj_vel;
+
+	makevectors(Weapon_AimAngles(widx, input_angles));
+
+	return (v_right * vel_x + v_forward * vel_y + v_up * vel_z)
+		* Weapon_ProjectileSpeedScale(widx, predflags);
+}
+
+/*
  * Spawn the projectile an animation state fires, as it would have left the
  * player on the input frame being replayed.
  *
@@ -674,8 +708,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
                             float predflags)
 {
 	entity proj;
-	vector org, vel, off;
-	float speed;
+	vector org, vel;
 
 	if (!autocvar_cl_predict_projectiles)
 		return TRUE;
@@ -691,17 +724,8 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	if (weapons[widx].anim[a].proj_model == "")
 		return FALSE;
 
-	makevectors(Weapon_AimAngles(widx, input_angles));
-
-	off = Weapon_ProjectileOffset(widx, predflags, weapons[widx].anim[a].proj_off);
-	speed = Weapon_ProjectileSpeedScale(widx, predflags);
-
-	org = Pred_OriginForFrame(frame);
-	org += v_right * off_x + v_forward * off_y;
-	org_z += off_z;
-
-	vel = weapons[widx].anim[a].proj_vel;
-	vel = (v_right * vel_x + v_forward * vel_y + v_up * vel_z) * speed;
+	org = Projectile_Muzzle(widx, a, predflags, Pred_OriginForFrame(frame));
+	vel = Projectile_LaunchVelocity(widx, a, predflags);
 
 	proj = spawn();
 	setmodel(proj, weapons[widx].anim[a].proj_model);
@@ -890,6 +914,7 @@ void Projectile_Parse(float isnew)
 	if (sendflags & PROJECTILE_SPAWN_ORIGIN)
 	{
 		spawn_org = Read_Coords();
+		self.s_spawn_origin = spawn_org;
 
 		// Start the trail at the muzzle, but only when that is plausibly where
 		// this projectile came from.
@@ -898,6 +923,12 @@ void Projectile_Parse(float isnew)
 			self.trail_org = spawn_org;
 			trail_from_muzzle = TRUE;
 		}
+	}
+
+	if (sendflags & PROJECTILE_CLOCKS)
+	{
+		self.fire_clock = readfloat();
+		self.explode_time = readfloat();
 	}
 
 	if (self.proj_kind == PROJ_GRENADE && had_origin)

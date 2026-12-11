@@ -42,7 +42,8 @@ enumflags
 	PROJECTILE_ANGLES,
 	PROJECTILE_OWNER,
 	PROJECTILE_SPAWN_ORIGIN,
-	PROJECTILE_HOOK		// a grappling hook; a mark with nothing sent for it
+	PROJECTILE_HOOK,	// a grappling hook; a mark with nothing sent for it
+	PROJECTILE_CLOCKS	// to its owner: when it was fired on their clock, and when it explodes
 };
 
 // the state of the player's own grappling hook
@@ -157,6 +158,7 @@ const float LG_SOUND_WINDOW		= 0.6;	// lightning re-triggers its sound this ofte
 const float LG_ATTACK_TIME		= 0.2;	// lightning refire, overrides the table
 const float RESPAWN_GUARD		= 0.05;	// server discards attacks this long after spawning
 const float ATTACK_HOLDOFF		= 0.05;	// and holds the weapon shut this long while it cannot fire
+const float SHOT_SAME_WINDOW	= 0.05;	// shots closer than this on the weapon clock are the same shot
 const float NEWMIS_STEP			= 0.05;	// the server advances a new missile one frame
 
 const float HANDOFF_GRENADE_DIST	= 128;	// grenade may be adopted within this
@@ -239,6 +241,8 @@ var float autocvar_cl_predict_projectiles	= 1;
 var float autocvar_cl_predict_beam			= 1;
 // 0 shows the grappling hook and its pull as the server sends them
 var float autocvar_cl_predict_hook			= 1;
+// 0 leaves the kick of the player's own rockets to the server
+var float autocvar_cl_predict_knockback		= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces
 var float autocvar_cl_predict_debug			= 0;
