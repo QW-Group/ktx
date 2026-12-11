@@ -42,6 +42,18 @@ static float	frame_may_sound;
 static float	frame_may_projectile;
 static float	last_sound_frame;
 static float	last_projectile_frame;
+/*
+ * A frame number alone does not tell one shot from the next. The server may
+ * fire a shot a command or two later than was predicted here: sv_speedcheck
+ * cuts a command short when packets arrive in a bunch, the weapon clock the
+ * shot waits on then runs behind ours, and the replay finds the same shot on a
+ * newer frame than the one it was played on. So the weapon clock of the last
+ * shot heard, and of the last one drawn, is kept as well, and a shot within
+ * SHOT_SAME_WINDOW of it is that shot again. A shot that has moved has moved by
+ * less than a command, and no weapon fires twice in under 0.1 s.
+ */
+static float	last_sound_clock;
+static float	last_projectile_clock;
 static float	replay_shown;	// the newest frame whose state is shown, for cl_predict_debug
 
 void WeaponState_Reset(void)
@@ -53,6 +65,9 @@ void WeaponState_Reset(void)
 	lg_twidth = 0;
 	last_sound_frame = 0;
 	last_projectile_frame = 0;
+	// the weapon clock starts at 0, and nothing has been played at that either
+	last_sound_clock = -1;
+	last_projectile_clock = -1;
 	vw_lerptime = 0;
 }
 
@@ -355,22 +370,55 @@ static void WeaponState_PlaySounds(float idx, float a)
 
 // Effects fire on entering a state, but only on a frame we have not already
 // played them for: replay walks the same frames again every time we draw.
+/*
+ * Whether the shot being replayed is the one last played at this weapon clock,
+ * come round again on a later frame; what names which of its effects is asked
+ * about, for cl_predict_debug.
+ */
+static float WeaponState_SameShot(float clock, string what)
+{
+	if (fabs(ws_predicted.client_time - clock) >= SHOT_SAME_WINDOW)
+		return FALSE;
+
+	if (autocvar_cl_predict_debug)
+	{
+		print(sprintf("wpred: shot at %g is on frame %g now, %s not repeated\n",
+		              clock, replay_frame, what));
+	}
+
+	return TRUE;
+}
+
 static void WeaponState_PlayEffects(float idx, float a)
 {
 	anim_t anim = weapons[idx].anim[a];
 	float flags = anim.flags;
+	float drawn;
 
 	if (frame_may_sound && (flags & ANIM_SOUND))
 	{
-		WeaponState_PlaySounds(idx, a);
+		if (!WeaponState_SameShot(last_sound_clock, "sound"))
+			WeaponState_PlaySounds(idx, a);
+
+		last_sound_clock = ws_predicted.client_time;
 		last_sound_frame = max(last_sound_frame, replay_frame);
 	}
 
 	if (frame_may_projectile && (flags & ANIM_PROJECTILE))
 	{
-		if (Projectile_SpawnLocal(idx, a, replay_frame, ws_predicted.ping,
-		                          ws_predicted.predflags))
+		// One drawn for this shot already flies on, from where it was fired
+		// then: the server's takes over from it as from any other.
+		drawn = WeaponState_SameShot(last_projectile_clock, "projectile");
+
+		if (!drawn)
 		{
+			drawn = Projectile_SpawnLocal(idx, a, replay_frame, ws_predicted.ping,
+			                              ws_predicted.predflags);
+		}
+
+		if (drawn)
+		{
+			last_projectile_clock = ws_predicted.client_time;
 			last_projectile_frame = max(last_projectile_frame, replay_frame);
 		}
 	}

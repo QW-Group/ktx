@@ -175,6 +175,7 @@ const float LG_SOUND_WINDOW		= 0.6;	// lightning re-triggers its sound this ofte
 const float LG_ATTACK_TIME		= 0.2;	// lightning refire, overrides the table
 const float RESPAWN_GUARD		= 0.05;	// server discards attacks this long after spawning
 const float ATTACK_HOLDOFF		= 0.05;	// and holds the weapon shut this long while it cannot fire
+const float SHOT_SAME_WINDOW	= 0.05;	// shots closer than this on the weapon clock are the same shot
 const float NEWMIS_STEP			= 0.05;	// the server advances a new missile one frame
 const float SERVER_FRAME		= 0.013;	// how long a server frame is, where nothing says
 const float SERVER_FRAME_MAX	= 0.1;	// ... and the longest one the server runs, by default
