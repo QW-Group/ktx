@@ -176,6 +176,8 @@ const float LG_ATTACK_TIME		= 0.2;	// lightning refire, overrides the table
 const float RESPAWN_GUARD		= 0.05;	// server discards attacks this long after spawning
 const float ATTACK_HOLDOFF		= 0.05;	// and holds the weapon shut this long while it cannot fire
 const float NEWMIS_STEP			= 0.05;	// the server advances a new missile one frame
+const float SERVER_FRAME		= 0.013;	// how long a server frame is, where nothing says
+const float SERVER_FRAME_MAX	= 0.1;	// ... and the longest one the server runs, by default
 
 const float HANDOFF_GRENADE_DIST	= 128;	// grenade may be adopted within this
 const float HANDOFF_DIST			= 64;	// other projectiles, generous case
@@ -238,7 +240,7 @@ var float autocvar_cl_predict_projectiles	= 1;
 var float autocvar_cl_predict_beam			= 1;
 // 0 shows the grappling hook and its pull as the server sends them
 var float autocvar_cl_predict_hook			= 1;
-// 0 leaves the kick of the player's own rockets to the server
+// 0 leaves the kick of the player's own rockets and grenades to the server
 var float autocvar_cl_predict_knockback		= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces

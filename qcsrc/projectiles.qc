@@ -42,6 +42,7 @@ enum
  * entity the engine interpolates.
  */
 .float	s_time;
+.float	s_time_before;	// ... and the sample's before it, which says how long a server frame is
 
 .float	owner_num;		// entity number of the player who fired
 .vector	s_spawn_origin;	// where the server says it was fired from, if it says
@@ -321,6 +322,65 @@ static void Projectile_Advance(float spin)
 		Projectile_Bounce(self, dt, spin);
 	else if (dt < 0)
 		Projectile_Rewind(self, dt);
+}
+
+/*
+ * Start sim's grenade simulation from the latest sample the server sent of
+ * grenade e, which is the same entity unless the grenade is being run on apart
+ * from the one drawn.
+ */
+static void Projectile_SeatGrenade(entity sim, entity e)
+{
+	sim.sim_origin = e.s_origin;
+	sim.velocity = e.s_velocity;
+	sim.sim_time = e.s_time;
+	sim.at_rest = vlen(e.s_velocity) < 1;
+	sim.avelocity = sim.at_rest ? '0 0 0' : GRENADE_SPIN;
+}
+
+static entity	fuse_runner;	// a grenade is run on to its fuse in this, not in the one drawn
+
+/*
+ * Where one of the server's grenades goes off as its fuse runs out at
+ * explode_time, run on from its latest sample.
+ *
+ * The server runs a grenade's think before it moves the grenade in a frame,
+ * and runs it in the first frame whose time is no more than that frame's
+ * length short of the think's. So the grenade goes off where the frame before
+ * that one left it, and it is run on here a whole frame at a time to there;
+ * most often that is where the latest sample has it. A sample is sent after a
+ * frame has moved the grenade, stamped with the server's time as it is sent,
+ * which is taken for the frame's own, though it can be up to a frame later.
+ * The frames are taken to be as long as the last two samples are apart, and
+ * SERVER_FRAME long where that is not a frame's length. A frame out puts the
+ * grenade out by as far as it goes in one, which is nothing once it is at rest.
+ */
+vector Projectile_FuseOrigin(entity e)
+{
+	float frame = e.s_time - e.s_time_before;
+	float moves;
+
+	if (frame <= 0 || frame > SERVER_FRAME_MAX)
+		frame = SERVER_FRAME;
+
+	// the frames after the sample that come before the one the think runs in
+	moves = ceil((e.explode_time - e.s_time) / frame) - 2;
+
+	if (moves <= 0)
+		return e.s_origin;
+
+	if (fuse_runner == world)
+	{
+		fuse_runner = spawn();
+		Projectile_TraceWorldOnly(fuse_runner);
+	}
+
+	Projectile_SeatGrenade(fuse_runner, e);
+
+	for (float i = 0; i < moves; i++)
+		Projectile_Bounce(fuse_runner, frame, FALSE);
+
+	return fuse_runner.sim_origin;
 }
 
 /*
@@ -905,6 +965,7 @@ void Projectile_Parse(float isnew)
 	{
 		self.s_origin = Projectile_ReadVector();
 		self.s_velocity = Projectile_ReadVector();
+		self.s_time_before = self.s_time;
 		self.s_time = readfloat();
 		had_origin = TRUE;
 	}
@@ -957,11 +1018,7 @@ void Projectile_Parse(float isnew)
 		 * server frame precisely because their bouncing cannot be reproduced
 		 * from the initial snapshot alone.
 		 */
-		self.sim_origin = self.s_origin;
-		self.velocity = self.s_velocity;
-		self.sim_time = self.s_time;
-		self.at_rest = vlen(self.s_velocity) < 1;
-		self.avelocity = self.at_rest ? '0 0 0' : GRENADE_SPIN;
+		Projectile_SeatGrenade(self, self);
 
 		if (isnew)
 		{

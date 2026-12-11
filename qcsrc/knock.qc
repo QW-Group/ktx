@@ -1,52 +1,59 @@
 /*
- * The kick of the player's own rockets, predicted.
+ * The kick of the player's own rockets and grenades, predicted.
  *
- * The server holds back the splash of a player's own rocket from them, and
- * lands it between two of their own commands: as long after the shot as the
- * rocket took to get where it went off, less a little, on the player's weapon
- * clock. It lands before the first command whose clock, as the command before
- * it left it, has got that far, and then that command moves them. That is the
- * same pair of commands whatever the player's ping, and the replay can find it
- * too, so the kick is felt as the rocket the player watched goes off rather
- * than a round trip later. The player's movement is replayed with the kick,
- * and the view shifted by how far that takes them from where the engine has
- * them; see move.qc.
+ * The server holds back from a player the splash of their own rocket, and of
+ * their own grenade whose fuse runs out, and lands it between two of their own
+ * commands once their weapon clock is far enough past the shot: by as long as
+ * the rocket took to get where it went off, less a little, or by as long as
+ * the grenade's fuse. It lands before the first command whose clock, as the
+ * command before it left it, has got that far, and then that command moves
+ * them. That is the same pair of commands whatever the player's ping, and the
+ * replay can find it too, so the kick is felt as the rocket the player watched
+ * goes off, or as the fuse runs out, rather than a round trip later. The
+ * player's movement is replayed with the kick, and the view shifted by how far
+ * that takes them from where the engine has them; see move.qc.
  *
  * No kick is kept from one view frame to the next. Like everything else in the
  * replay, the kicks are found afresh each time from what the server last sent
  * and the commands it has not seen yet, in three places that never hold the
- * same rocket in what one packet says:
+ * same shot in what one packet says:
  *   - the splashes the server holds for the player's clock, which say exactly
  *     when and where;
- *   - the player's own rockets still in flight on the server, which say when
- *     they were fired;
- *   - the rockets fired in the commands being replayed.
+ *   - the player's own rockets and grenades still out on the server, which
+ *     say when they were fired, and a grenade when its fuse runs out;
+ *   - the rockets fired in the commands being replayed. A grenade fired in
+ *     one needs nothing from here: the server's own arrives long before its
+ *     fuse runs out.
  * A splash that has landed is in the velocity the server sends and is held no
- * longer, and a rocket that goes off leaves the server's entities in the frame
- * its splash is held or lands.
+ * longer, and a rocket or grenade that goes off leaves the server's entities
+ * in the frame its splash is held or lands.
  *
- * Only the world stops a predicted rocket, and only the world shields the
- * player from its splash. One that goes off against a door, a platform or a
- * player on the server is put right once the server's own word on it arrives.
+ * Only the world stops a predicted rocket or turns a grenade run on from where
+ * the server last had it, and only the world shields the player from a splash.
+ * One that goes off against a door, a platform or a player on the server, or a
+ * grenade that one of those knocks off its way, is put right once the server's
+ * own word on it arrives.
  */
 
 // keep these in step with the server's weapons.c and combat.c
-const float KNOCK_RADIUS		= 160;		// how far a rocket's splash reaches
+const float KNOCK_RADIUS		= 160;		// how far a splash reaches
 const float KNOCK_DAMAGE		= 120;		// ... and its damage where it goes off
 const float KNOCK_PUSH			= 8;		// how fast a point of damage pushes the player
 const float KNOCK_ALLOWANCE		= 0.038;	// a splash lands this long before its rocket gets there
 const float KNOCK_LEAD_MIN		= 0.013;	// ... and with the shot when that leaves no more than this
+const float KNOCK_FUSE			= 2.5;		// a grenade's splash lands this long after the shot
 const vector KNOCK_CENTRE		= '0 0 4';	// the middle of the player's box, from their origin
 
 const float KNOCK_RANGE			= 2048;		// a rocket is followed no further than this
 /*
- * The server learns that one of the player's rockets has hit before its splash
- * is due. So one still among the server's entities with a due clock already
- * behind the replay's start has either flown on past where it was traced to,
- * or has gone off with its removal yet to reach us while its splash has landed
- * and is in the velocity the server sends; to kick the player from it again
- * would kick them twice. This much is allowed for one that goes off within a
- * server frame of its due clock.
+ * The server learns that one of the player's rockets has hit, or that the fuse
+ * of one of their grenades has run out, before its splash is due. So one still
+ * among the server's entities with a due clock already behind the replay's
+ * start is either a rocket that has flown on past where it was traced to, or
+ * one that has gone off with its removal yet to reach us while its splash has
+ * landed and is in the velocity the server sends; to kick the player from it
+ * again would kick them twice. This much is allowed for one that goes off
+ * within a server frame of its due clock.
  */
 const float KNOCK_LATE			= 0.03;
 /*
@@ -64,7 +71,8 @@ enum
 {
 	KNOCK_HELD,		// a splash the server holds for the player's clock
 	KNOCK_FLYING,	// one of their rockets the server has in flight
-	KNOCK_FIRED		// a rocket fired on a command being replayed
+	KNOCK_FIRED,	// a rocket fired on a command being replayed
+	KNOCK_GRENADE	// one of their grenades the server has, which goes off on its fuse
 };
 
 /*
@@ -75,6 +83,12 @@ enum
 .float	knock_hits;		// its splash could kick the player
 .vector	knock_org;
 .float	knock_due;
+
+/*
+ * For one of their grenades on the server, knock_org is worked out again from
+ * each sample of where it is, as it bounces.
+ */
+.float	knock_sample;	// the s_time knock_org is for
 
 /*
  * The kicks of this run of the replay. They are kept in arrays of their own,
@@ -204,6 +218,51 @@ static void Knock_Follow(entity e)
 }
 
 /*
+ * One of the player's own grenades on the server, whose fuse runs out at
+ * explode_time on the server's clock. Its splash is due once the weapon clock
+ * has got as far past the shot as the fuse is long, and it goes off wherever
+ * the grenade has got to by then. The run of the replay starts with the clock
+ * at clock. Returns whether the player is to be moved from the start of the
+ * run for it.
+ */
+static float Knock_Fuse(entity e, float clock)
+{
+	// the same sum, in the same precision, as the server's
+	float due = e.fire_clock + KNOCK_FUSE;
+
+	if (!e.explode_time)
+		return FALSE;
+
+	// gone off; see KNOCK_LATE
+	if (due < clock - KNOCK_LATE)
+		return FALSE;
+
+	/*
+	 * Due further on than this run of the replay should get, by how far the
+	 * last one got, as a grenade is for most of its time: where it goes off is
+	 * not worked out until then.
+	 */
+	if (due > clock + knock_window + KNOCK_SLACK)
+		return FALSE;
+
+	// gone off, with its splash held in a packet that its removal lags, as a rocket's can
+	if (Knock_Known(e.fire_clock, 0))
+		return FALSE;
+
+	// A sample of it comes every server frame, so this is worked out with each.
+	if (e.knock_sample != e.s_time)
+	{
+		e.knock_sample = e.s_time;
+		e.knock_org = Projectile_FuseOrigin(e);
+	}
+
+	Knock_Add(e.fire_clock, due, e.knock_org, KNOCK_GRENADE);
+
+	// it may come due in this run, as a rocket in flight may
+	return Knock_Near(e.knock_org);
+}
+
+/*
  * A run of the replay is about to start, from the server's state, in which the
  * weapon clock is at clock. Finds the kicks the server knows of, and has the
  * player moved from the start of the run when one of them may come due in it.
@@ -228,9 +287,17 @@ void Knock_ReplayBegin(float clock)
 
 	for (entity e = world; (e = findfloat(e, owner_num, player_localentnum)); )
 	{
-		// The server sends the clock with the player's own rockets alone.
-		if (e.is_local || !e.fire_clock || e.proj_kind != PROJ_LINEAR)
+		// The server sends the clocks with the player's own rockets and grenades alone.
+		if (e.is_local || !e.fire_clock)
 			continue;
+
+		if (e.proj_kind == PROJ_GRENADE)
+		{
+			if (Knock_Fuse(e, clock))
+				wake = TRUE;
+
+			continue;
+		}
 
 		/*
 		 * A rocket that has gone off is gone, but the packet that says so
@@ -269,6 +336,7 @@ void Knock_Shot(float widx, float a, float frame, float fire, float predflags)
 	vector org, muzzle;
 	float hits;
 
+	// A grenade's is found from the server's own, which comes long before its fuse runs out.
 	if (!knock_on || Weapon_ItemFlag(widx) != IT_ROCKET_LAUNCHER)
 		return;
 
@@ -346,6 +414,8 @@ static string Knock_Source(float source)
 		return "held splash";
 	if (source == KNOCK_FLYING)
 		return "rocket in flight";
+	if (source == KNOCK_GRENADE)
+		return "grenade";
 
 	return "rocket just fired";
 }
