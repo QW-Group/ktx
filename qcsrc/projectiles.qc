@@ -778,6 +778,18 @@ vector Projectile_LaunchVelocity(float widx, float a, float predflags)
 }
 
 /*
+ * How long a shot fired on the command being replayed waits for the server's
+ * copy of it: the round trip, which is as long as the commands the server has
+ * yet to acknowledge took. The ping the server sends is no measure of that once
+ * k_antilag_projectile_cap_ms caps it: the cap bounds how far a projectile is
+ * caught up, not how long the answer takes.
+ */
+static float Projectile_RoundTrip(float ping)
+{
+	return max(ping, (clientcommandframe - servercommandframe) * input_timelength);
+}
+
+/*
  * Spawn the projectile an animation state fires, as it would have left the
  * player on the input frame being replayed.
  *
@@ -816,7 +828,12 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	proj.velocity = vel;
 	proj.angles = vectoangles(vel);
 	proj.sv_effects = Weapon_ProjectileEffects(widx, predflags);
-	proj.endtime = time + max(ping + TRAIL_PERIOD, LOCAL_MIN_LIFETIME);
+
+	/*
+	 * It lasts until the server's copy can arrive, and no longer: only the
+	 * world stops it, so one that has hit a player flies on until it gives up.
+	 */
+	proj.endtime = time + max(Projectile_RoundTrip(ping) + TRAIL_PERIOD, LOCAL_MIN_LIFETIME);
 
 	// The server advances a newly spawned missile by one frame before anyone
 	// sees it, so it left the muzzle that long ago.
