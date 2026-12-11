@@ -603,6 +603,9 @@ void W_FireSpikes(float ox);
 void W_FireLightning(void);
 void LightningDamage(vec3_t p1, vec3_t p2, gedict_t *from, float damage);
 qbool W_CanSwitch(int wp, qbool warn);
+gedict_t* NextOwnSplash(gedict_t *from, gedict_t *owner);
+qbool LandDueOwnSplashes(gedict_t *player, float clock);
+void RemoveOwnSplashes(gedict_t *player);
 
 void FireBullets(float shotcount, vec3_t dir, float spread_x, float spread_y, float spread_z,
 					deathType_t deathtype);
@@ -630,6 +633,9 @@ qbool ISDEAD(gedict_t *e);
 
 qbool CanDamage(gedict_t *targ, gedict_t *inflictor);
 
+float T_DamageMultiplied(gedict_t *targ, gedict_t *attacker, float damage, qbool from_door,
+							deathType_t dtype);
+float T_OwnSplashScale(gedict_t *p);
 void T_Damage(gedict_t *targ, gedict_t *inflictor, gedict_t *attacker, float damage);
 void T_RadiusDamage(gedict_t *inflictor, gedict_t *attacker, float damage, gedict_t *ignore,
 					deathType_t dtype);

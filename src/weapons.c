@@ -69,7 +69,6 @@ void W_Precache(void)
 
 void W_FireSpikes(float ox);
 void W_FireLightning(void);
-
 qbool SendEntity_Projectile(int sendflags)
 {
 	// Any client running csqc runs the csprogs this server ships, so it speaks
@@ -1106,30 +1105,43 @@ void T_InstaKickback(void)
 	ent_remove(self);
 }
 
+/*
+ * Where the owner's splash goes off, for a rocket that hit something in the
+ * catch-up, which marks it FL_GODMODE: along the rocket's path up to whatever is
+ * in the way at the time of asking, and on from there by as far as a platform
+ * the rocket hit is reckoned to have moved.
+ */
+static void T_MissileExplode_Place(gedict_t *e)
+{
+	gedict_t *trace_hit;
+	vec3_t trav_off;
+
+	traceline(PASSVEC3(e->oldangles), PASSVEC3(e->s.v.origin), true, e);
+	trap_setorigin(NUM_FOR_EDICT(e), PASSVEC3(g_globalvars.trace_endpos));
+
+	trace_hit = e->oldenemy;
+	if (trace_hit != NULL)
+	{
+		if (trace_hit->antilag_data != NULL && trace_hit->s.v.solid == SOLID_BSP)
+		{
+			// add platform travel velocity * delay to the rocket position
+			// this is a hack that could misbehave in certain circumstances
+			VectorScale(trace_hit->s.v.velocity, e->gravity + 0.040, trav_off);
+			VectorAdd(e->s.v.origin, trav_off, trav_off);
+			trap_setorigin(NUM_FOR_EDICT(e), PASSVEC3(trav_off));
+		}
+	}
+}
+
 void T_MissileExplode_Antilag(void)
 {
 	gedict_t *own = PROG_TO_EDICT(self->s.v.owner);
-	gedict_t *trace_hit;
 	gedict_t *head;
-	vec3_t trav_off;
+	deathType_t dtype = self->deathtype;
 
 	if ((int)self->s.v.flags & FL_GODMODE)
 	{
-		traceline(PASSVEC3(self->oldangles), PASSVEC3(self->s.v.origin), true, self);
-		trap_setorigin(NUM_FOR_EDICT(self), PASSVEC3(g_globalvars.trace_endpos));
-
-		trace_hit = self->oldenemy;
-		if (trace_hit != NULL)
-		{
-			if (trace_hit->antilag_data != NULL && trace_hit->s.v.solid == SOLID_BSP)
-			{
-				// add platform travel velocity * delay to the rocket position
-				// this is a hack that could misbehave in certain circumstances
-				VectorScale(trace_hit->s.v.velocity, self->gravity + 0.040, trav_off);
-				VectorAdd(self->s.v.origin, trav_off, trav_off);
-				trap_setorigin(NUM_FOR_EDICT(self), PASSVEC3(trav_off));
-			}
-		}
+		T_MissileExplode_Place(self);
 	}
 
 	// Racers are not solid, so the search below would not find the owner. Do
@@ -1137,7 +1149,7 @@ void T_MissileExplode_Antilag(void)
 	if (isRACE())
 	{
 		own->s.v.solid = SOLID_BBOX;
-		T_RadiusDamageApply(self, own, own, 120, dtRL);
+		T_RadiusDamageApply(self, own, own, 120, dtype);
 		own->s.v.solid = SOLID_NOT;
 		ent_remove(self);
 
@@ -1151,12 +1163,137 @@ void T_MissileExplode_Antilag(void)
 	{
 		if (head == own)
 		{
-			T_RadiusDamageApply(self, own, head, 120, dtRL);
+			T_RadiusDamageApply(self, own, head, 120, dtype);
 		}
 
 		head = trap_findradius(head, self->s.v.origin, 160);
 	}
 	ent_remove(self);
+}
+
+/*
+ * A player's own splash that waits for their weapon clock carries this
+ * classname, so that it can be found by it.
+ */
+#define OWN_SPLASH_CLASSNAME	"own_splash"
+
+/*
+ * How long after it is due by the server's clock such a splash lands anyway,
+ * when the player's commands have stopped coming.
+ */
+#define OWN_SPLASH_GRACE		0.1
+
+/*
+ * Whether a player's own splash is timed on their weapon clock rather than the
+ * server's: for a client that predicts its kick, which is then told when it is
+ * due and where it goes off, so that it lands between the same two of the
+ * player's commands on both sides.
+ */
+static qbool OwnSplashOnClock(gedict_t *owner)
+{
+	return (owner->ct == ctPlayer) && IsAntilag1() && iKey(owner, "csqcactive")
+			&& (T_OwnSplashScale(owner) != 0);
+}
+
+/*
+ * Lands the owner's splash once their weapon clock has reached due: now if it
+ * already has, or else from PlayerPreThink(), before the first command that
+ * finds it there moves them. Until then it can be found with NextOwnSplash().
+ * Its own think lands it anyway a little after it is due by the server's clock,
+ * so that a player whose commands stop coming cannot hold it off.
+ */
+static void OwnSplashLand(gedict_t *splash, gedict_t *owner, float fire_clock, float due)
+{
+	gedict_t *oself;
+
+	if (owner->client_time >= due)
+	{
+		oself = self;
+		self = splash;
+		T_MissileExplode_Antilag();
+		self = oself;
+
+		return;
+	}
+
+	// Where it goes off is settled now rather than when it lands, as that is
+	// the point the client is told and kicks the player from.
+	if ((int)splash->s.v.flags & FL_GODMODE)
+	{
+		T_MissileExplode_Place(splash);
+		splash->s.v.flags = (int)splash->s.v.flags & ~FL_GODMODE;
+	}
+
+	splash->classname = OWN_SPLASH_CLASSNAME;
+	splash->fire_clock = fire_clock;
+	splash->splash_due = due;
+	splash->s.v.nextthink = g_globalvars.time + (due - owner->client_time) + OWN_SPLASH_GRACE;
+	splash->think = (func_t) T_MissileExplode_Antilag;
+}
+
+/*
+ * The next of the player's own splashes that wait for their weapon clock, after
+ * from in the order of the entities; from world for the first, and NULL after
+ * the last.
+ */
+gedict_t* NextOwnSplash(gedict_t *from, gedict_t *owner)
+{
+	while ((from = ez_find(from, OWN_SPLASH_CLASSNAME)))
+	{
+		if (PROG_TO_EDICT(from->s.v.owner) == owner)
+		{
+			return from;
+		}
+	}
+
+	return NULL;
+}
+
+/*
+ * Lands those of the player's own splashes that are due by clock, their
+ * client_time from before the command that is about to move them, and says
+ * whether there were any. A splash can kill the player.
+ */
+qbool LandDueOwnSplashes(gedict_t *player, float clock)
+{
+	gedict_t *splash, *next, *oself;
+	qbool landed = false;
+
+	// Splashes wait only under antilag 1, and this is asked on every command.
+	// One left from before sv_antilag changed is landed by its think.
+	if (!IsAntilag1())
+	{
+		return false;
+	}
+
+	for (splash = NextOwnSplash(world, player); splash; splash = next)
+	{
+		// landing it removes it
+		next = NextOwnSplash(splash, player);
+
+		if (splash->splash_due <= clock)
+		{
+			oself = self;
+			self = splash;
+			T_MissileExplode_Antilag();
+			self = oself;
+			landed = true;
+		}
+	}
+
+	return landed;
+}
+
+// A player who leaves takes the splashes still waiting for their clock along.
+void RemoveOwnSplashes(gedict_t *player)
+{
+	gedict_t *splash, *next;
+
+	for (splash = NextOwnSplash(world, player); splash; splash = next)
+	{
+		next = NextOwnSplash(splash, player);
+		ent_remove(splash);
+	}
 }
 
 void T_MissileTouch(void)
@@ -1220,8 +1357,9 @@ void T_MissileTouch(void)
 	// was done in the impact
 	if (antilag_projectile_cap_ms()) // handle the owner's splash separately
 	{
-		float delay, speed;
-		vec3_t diff, traveled;
+		float delay, speed, lead;
+		vec3_t diff, traveled, flown;
+		gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
 		gedict_t *local_explosion;
 		gedict_t *oself;
 		// The catch-up leaves the rocket's start position in oldangles, and the
@@ -1239,6 +1377,7 @@ void T_MissileTouch(void)
 		VectorCopy(self->oldangles, local_explosion->oldangles);
 		local_explosion->s.v.owner = self->s.v.owner;
 		local_explosion->oldenemy = other;
+		local_explosion->deathtype = dtRL;
 
 		if ((int)self->s.v.flags & FL_GODMODE)
 		{
@@ -1256,7 +1395,20 @@ void T_MissileTouch(void)
 
 		local_explosion->gravity = g_globalvars.time - time_corrected;
 
-		if (delay > 0.013)
+		if (OwnSplashOnClock(owner))
+		{
+			/*
+			 * The same delay, on the owner's clock from the shot: as long as the
+			 * rocket took from the muzzle to here, less the same allowance. It
+			 * is measured from the explosion's copy of where the catch-up
+			 * started, which a late hit has not moved on.
+			 */
+			VectorSubtract(local_explosion->s.v.origin, local_explosion->oldangles, flown);
+			lead = (caught_up && (speed > 0)) ? ((vlen(flown) / speed) - 0.038f) : 0;
+			OwnSplashLand(local_explosion, owner, self->fire_clock,
+							self->fire_clock + ((lead > 0.013f) ? lead : 0));
+		}
+		else if (delay > 0.013)
 		{
 			local_explosion->s.v.nextthink = g_globalvars.time + delay;
 			local_explosion->think = (func_t)T_MissileExplode_Antilag;
@@ -1358,6 +1510,9 @@ void W_FireRocket(void)
 	// midair 
 	VectorCopy(self->s.v.origin, newmis->s.v.oldorigin);
 	newmis->rad_time = g_globalvars.time;
+
+	// before the catch-up, which can run the rocket into something
+	newmis->fire_clock = self->client_time;
 
 	antilag_lagmove_all_proj(self, newmis);
 	ScheduleProjectileSendIfLive(newmis);

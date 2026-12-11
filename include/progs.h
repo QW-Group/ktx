@@ -1317,6 +1317,8 @@ typedef struct gedict_s
 	struct gedict_s *hook_pred;
 	struct gedict_s *move_pred;
 	int weapon_generation;
+	float fire_clock;			// a projectile's owner's client_time when it was fired
+	float splash_due;			// the owner's client_time an own splash waits for; see OwnSplashLand()
 // }
 
 // { hiprot fields
