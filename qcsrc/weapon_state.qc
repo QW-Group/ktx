@@ -732,11 +732,12 @@ static float WeaponState_ReplayPass(float threshold, float move_player)
 		 * The hook goes round the weapon as it does on the server: what it does
 		 * to the player before they move, their movement, the weapon once they
 		 * have moved, and then the hook's own flight. A splash due by the
-		 * clock the command starts with lands before all of that.
+		 * clock the command starts with lands before all of that, and its
+		 * explosion is shown with what the command before it has to show.
 		 */
 		Hook_SetFrame(f, f <= threshold);
 
-		if (Knock_Apply(f, ws_predicted.client_time))
+		if (Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold))
 			return TRUE;
 
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
@@ -773,8 +774,11 @@ static float WeaponState_ReplayPass(float threshold, float move_player)
 		Move_NewestBegin();
 		Hook_NewestBegin();
 
-		if (Knock_Apply(clientcommandframe, ws_predicted.client_time))
+		if (Knock_Apply(clientcommandframe, ws_predicted.client_time,
+		                (clientcommandframe - 1) <= threshold))
+		{
 			return TRUE;
+		}
 
 		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
 		Move_Step(clientcommandframe);

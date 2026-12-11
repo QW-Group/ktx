@@ -56,6 +56,7 @@ enum
 .float	sv_effects;		// the server's effect bits (SVEF_*), not the engine's
 .float	is_local;		// our own prediction, not an entity the server sent
 .float	introduced;		// the server's, once its appearance has been dealt with
+.float	gone_off;		// the server's, whose explosion has been shown already; see knock.qc
 .float	is_hook;		// a grappling hook, which trails a chain to its owner
 .float	hook_custom;	// ... made of the star and chain models
 
@@ -681,6 +682,10 @@ static float Projectile_Predraw(void)
 		return Projectile_PredrawHook();
 
 	if (!self.modelindex)
+		return PREDRAW_NEXT;
+
+	// The player has seen it explode, and the server has yet to take it away.
+	if (self.gone_off)
 		return PREDRAW_NEXT;
 
 	if (self.is_local)

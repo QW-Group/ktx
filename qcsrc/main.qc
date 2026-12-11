@@ -75,13 +75,25 @@ void CSQC_Ent_Remove(void)
 }
 
 /*
- * Peek at temp entities to notice the server's lightning beam. Everything is
- * passed straight back to the engine: returning false rewinds the read, so the
- * engine parses and draws it exactly as it normally would.
+ * Temp entities come past here before the engine draws them. Returning false
+ * rewinds the read, so the engine parses and draws one exactly as it normally
+ * would, which is what becomes of all but an explosion the player has been
+ * shown already. Returning true takes it from the engine, and then all of it
+ * has to have been read.
  */
 float CSQC_Parse_TempEntity(void)
 {
 	float kind = readbyte();
+	vector org;
+
+	if (kind == TE_EXPLOSION)
+	{
+		org_x = readcoord();
+		org_y = readcoord();
+		org_z = readcoord();
+
+		return Knock_ServerExplosion(org);
+	}
 
 	if (kind == TE_LIGHTNING2)
 	{

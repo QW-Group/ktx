@@ -33,6 +33,13 @@
  * One that goes off against a door, a platform or a player on the server, or a
  * grenade that one of those knocks off its way, is put right once the server's
  * own word on it arrives.
+ *
+ * The explosion goes with the kick. The server shows it as the rocket or the
+ * grenade goes off there, and that reaches the player up to a round trip after
+ * the kick they feel: a rocket fired at their feet goes off on the command
+ * that fires it. So the explosion of a splash that kicks them is shown here as
+ * it lands, and the server's own for it is not shown when it comes. Whichever
+ * of the two comes first is the one the player sees; see Knock_Blast.
  */
 
 // keep these in step with the server's weapons.c and combat.c
@@ -65,6 +72,13 @@ const float KNOCK_NEAR			= 512;
 const float KNOCK_SLACK			= 0.05;		// a splash this long past the last replay's clock may fall in this one
 const float KNOCK_SAME_SHOT		= 0.05;		// shots closer than this on the clock are the same shot
 const float KNOCK_MAX			= 8;
+
+// the explosion of a splash that kicks the player
+const float BLAST_BACK			= 8;		// the server shows a rocket's this far back along its flight
+const float BLAST_SAME			= 48;		// the server's explosion this near to ours is the same one
+const float BLAST_TTL			= 1;		// ... if it comes within this long, in which ours is not shown again
+const float BLAST_HEARD			= 0.2;		// one the server showed this long ago is not shown again by us
+const float BLAST_MAX			= 4;
 
 // where a kick was found
 enum
@@ -99,8 +113,23 @@ static float	kick_count;
 static float	kick_fired[KNOCK_MAX];		// the shot, on the weapon clock
 static float	kick_due[KNOCK_MAX];		// it lands once a command starts with the clock this far on
 static vector	kick_org[KNOCK_MAX];		// where it goes off
+static vector	kick_show[KNOCK_MAX];		// where its explosion is shown
 static float	kick_source[KNOCK_MAX];		// KNOCK_HELD and so on
 static float	kick_applied[KNOCK_MAX];	// it has come due in this run
+
+/*
+ * The explosions of the player's own shots that have been shown. Unlike the
+ * kicks these are remembered from one view frame to the next: an explosion is
+ * shown once, and the server's own for it comes later.
+ */
+static float	blast_fired[BLAST_MAX];		// the shot, on the weapon clock
+static vector	blast_org[BLAST_MAX];		// where it was shown
+static float	blast_until[BLAST_MAX];		// it is remembered while this is ahead of cltime
+static float	blast_open[BLAST_MAX];		// the server's own for it has yet to come
+
+// ... and the explosions the server has shown that were none of those
+static vector	heard_org[BLAST_MAX];
+static float	heard_until[BLAST_MAX];
 
 static float	knock_on;			// kicks are predicted in this run of the replay
 static float	knock_base_clock;	// the weapon clock the run starts from
@@ -146,7 +175,7 @@ static float Knock_Known(float fire, float within)
 	return FALSE;
 }
 
-static void Knock_Add(float fire, float due, vector org, float source)
+static void Knock_Add(float fire, float due, vector org, vector show, float source)
 {
 	if (kick_count >= KNOCK_MAX)
 		return;
@@ -154,6 +183,7 @@ static void Knock_Add(float fire, float due, vector org, float source)
 	kick_fired[kick_count] = fire;
 	kick_due[kick_count] = due;
 	kick_org[kick_count] = org;
+	kick_show[kick_count] = show;
 	kick_source[kick_count] = source;
 	kick_applied[kick_count] = FALSE;
 	kick_count++;
@@ -163,6 +193,166 @@ static void Knock_Add(float fire, float due, vector org, float source)
 static float Knock_Near(vector org)
 {
 	return vlen(org - pmove_org) <= KNOCK_NEAR;
+}
+
+/*
+ * Where the server shows the explosion of a rocket that goes off at org: back
+ * the way it came, clear of what it hit. A grenade's is shown where it is.
+ */
+static vector Knock_BlastPoint(vector org, vector vel)
+{
+	return org - normalize(vel) * BLAST_BACK;
+}
+
+// Whether the player has seen the explosion of the shot fired at this time.
+static float Knock_Blasted(float fire)
+{
+	for (float i = 0; i < BLAST_MAX; i++)
+	{
+		if (blast_until[i] <= cltime)
+			continue;
+		if (fabs(blast_fired[i] - fire) <= KNOCK_SAME_SHOT)
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+// The explosion of that shot has been seen, and the server's own for it has
+// yet to come if open is set.
+static void Knock_BlastNote(float fire, vector org, float open)
+{
+	float slot = 0;
+
+	// in place of the one forgotten first, or soonest
+	for (float i = 1; i < BLAST_MAX; i++)
+	{
+		if (blast_until[i] < blast_until[slot])
+			slot = i;
+	}
+
+	blast_fired[slot] = fire;
+	blast_org[slot] = org;
+	blast_until[slot] = cltime + BLAST_TTL;
+	blast_open[slot] = open;
+}
+
+// The player's own rocket or grenade of that shot has gone off, as far as
+// they have seen, and is drawn no more.
+static void Knock_Hide(float fire)
+{
+	for (entity e = world; (e = findfloat(e, owner_num, player_localentnum)); )
+	{
+		if (e.is_local || !e.fire_clock)
+			continue;
+
+		if (fabs(e.fire_clock - fire) <= KNOCK_SAME_SHOT)
+			e.gone_off = TRUE;
+	}
+}
+
+/*
+ * The server says something has exploded at org. Returns true for an explosion
+ * the player has been shown already, which the engine is then not to show.
+ */
+float Knock_ServerExplosion(vector org)
+{
+	float slot = -1;
+
+	for (float i = 0; i < BLAST_MAX; i++)
+	{
+		if (blast_until[i] <= cltime)
+			continue;
+		if (!blast_open[i])
+			continue;
+		if (vlen(blast_org[i] - org) > BLAST_SAME)
+			continue;
+
+		// of two in one place, the one shown first
+		if (slot >= 0)
+		{
+			if (blast_until[i] >= blast_until[slot])
+				continue;
+		}
+
+		slot = i;
+	}
+
+	if (slot >= 0)
+	{
+		blast_open[slot] = FALSE;
+
+		if (autocvar_cl_predict_debug)
+			print(sprintf("knock: the server's explosion at %s is not shown again\n", vtos(org)));
+
+		return TRUE;
+	}
+
+	/*
+	 * None that has been shown here. It may be one that is about to be: the
+	 * server shows the explosion of a rocket that flew for a while a moment
+	 * before its splash is due. So it is kept in mind for that long.
+	 */
+	slot = 0;
+
+	for (float i = 1; i < BLAST_MAX; i++)
+	{
+		if (heard_until[i] < heard_until[slot])
+			slot = i;
+	}
+
+	heard_org[slot] = org;
+	heard_until[slot] = cltime + BLAST_HEARD;
+
+	return FALSE;
+}
+
+/*
+ * The splash of kick i has pushed the player on a command whose effects are
+ * shown now. Its explosion is shown with it, once, and from then on the rocket
+ * or grenade is not drawn.
+ */
+static void Knock_Blast(float i)
+{
+	float fire = kick_fired[i];
+	vector at = kick_show[i];
+
+	/*
+	 * The server takes hold of a splash as the rocket or grenade goes off
+	 * there, and shows the explosion then. So the word of a held splash never
+	 * comes ahead of that of its explosion.
+	 */
+	if (kick_source[i] == KNOCK_HELD)
+		return;
+
+	if (Knock_Blasted(fire))
+		return;
+
+	// the server's has just been shown
+	for (float j = 0; j < BLAST_MAX; j++)
+	{
+		if (heard_until[j] <= cltime)
+			continue;
+		if (vlen(heard_org[j] - at) > BLAST_SAME)
+			continue;
+
+		heard_until[j] = 0;
+		Knock_BlastNote(fire, at, FALSE);
+		Knock_Hide(fire);
+
+		if (autocvar_cl_predict_debug)
+			print(sprintf("knock: explosion at %s was the server's to show\n", vtos(at)));
+
+		return;
+	}
+
+	// the engine's own explosion, as it would show the server's
+	te_explosion(at);
+	Knock_BlastNote(fire, at, TRUE);
+	Knock_Hide(fire);
+
+	if (autocvar_cl_predict_debug)
+		print(sprintf("knock: explosion shown at %s\n", vtos(at)));
 }
 
 /*
@@ -256,7 +446,7 @@ static float Knock_Fuse(entity e, float clock)
 		e.knock_org = Projectile_FuseOrigin(e);
 	}
 
-	Knock_Add(e.fire_clock, due, e.knock_org, KNOCK_GRENADE);
+	Knock_Add(e.fire_clock, due, e.knock_org, e.knock_org, KNOCK_GRENADE);
 
 	// it may come due in this run, as a rocket in flight may
 	return Knock_Near(e.knock_org);
@@ -281,7 +471,9 @@ void Knock_ReplayBegin(float clock)
 	// A held splash lands within the next round trip of commands, if not on the next.
 	for (float i = 0; i < Move_SplashCount(); i++)
 	{
-		Knock_Add(Move_SplashFired(i), Move_SplashDue(i), Move_SplashOrigin(i), KNOCK_HELD);
+		// its explosion is the server's to show; see Knock_Blast
+		Knock_Add(Move_SplashFired(i), Move_SplashDue(i), Move_SplashOrigin(i),
+		          Move_SplashOrigin(i), KNOCK_HELD);
 		wake = TRUE;
 	}
 
@@ -290,6 +482,12 @@ void Knock_ReplayBegin(float clock)
 		// The server sends the clocks with the player's own rockets and grenades alone.
 		if (e.is_local || !e.fire_clock)
 			continue;
+
+		/*
+		 * One whose explosion the player has seen is not drawn, whether it
+		 * was here then or has only now come. Its kick is found as before.
+		 */
+		e.gone_off = Knock_Blasted(e.fire_clock);
 
 		if (e.proj_kind == PROJ_GRENADE)
 		{
@@ -316,7 +514,8 @@ void Knock_ReplayBegin(float clock)
 		if (e.knock_due < clock - KNOCK_LATE)
 			continue;
 
-		Knock_Add(e.fire_clock, e.knock_due, e.knock_org, KNOCK_FLYING);
+		Knock_Add(e.fire_clock, e.knock_due, e.knock_org,
+		          Knock_BlastPoint(e.knock_org, e.s_velocity), KNOCK_FLYING);
 
 		if (e.knock_due <= clock + knock_window + KNOCK_SLACK && Knock_Near(e.knock_org))
 			wake = TRUE;
@@ -333,7 +532,7 @@ void Knock_ReplayBegin(float clock)
  */
 void Knock_Shot(float widx, float a, float frame, float fire, float predflags)
 {
-	vector org, muzzle;
+	vector org, muzzle, vel;
 	float hits;
 
 	// A grenade's is found from the server's own, which comes long before its fuse runs out.
@@ -350,10 +549,14 @@ void Knock_Shot(float widx, float a, float frame, float fire, float predflags)
 
 	org = Move_Running() ? Move_Origin() : Pred_OriginForFrame(frame);
 	muzzle = Projectile_Muzzle(widx, a, predflags, org);
-	hits = Knock_Flight(muzzle, Projectile_LaunchVelocity(widx, a, predflags), fire);
+	vel = Projectile_LaunchVelocity(widx, a, predflags);
+	hits = Knock_Flight(muzzle, vel, fire);
 
 	if (hits)
-		Knock_Add(fire, flight_due, flight_org, KNOCK_FIRED);
+	{
+		Knock_Add(fire, flight_due, flight_org, Knock_BlastPoint(flight_org, vel),
+		          KNOCK_FIRED);
+	}
 
 	if (autocvar_cl_predict_debug && frame > knock_shot_shown)
 	{
@@ -433,11 +636,13 @@ static float Knock_Tell(float fire)
 /*
  * A splash lands on the player before the command about to be replayed, as the
  * server lands it: they are pushed away from where it went off, by as much as
- * the damage it does them, if it reaches them at all.
+ * the damage it does them, if it reaches them at all. Its explosion is shown
+ * if show is set, which says that what the command before has to show is
+ * shown by now.
  *
  * Returns true when the player is not being moved and it may reach them.
  */
-static float Knock_Land(float i, float frame)
+static float Knock_Land(float i, float frame, float show)
 {
 	vector x = kick_org[i];
 	vector org, push;
@@ -481,6 +686,9 @@ static float Knock_Land(float i, float frame)
 		              Knock_Source(kick_source[i]), frame, vtos(push)));
 	}
 
+	if (show)
+		Knock_Blast(i);
+
 	return FALSE;
 }
 
@@ -488,6 +696,8 @@ static float Knock_Land(float i, float frame)
  * The command about to be replayed starts with the weapon clock at clock, and
  * every splash due by then lands before it: before the hook's pull, the
  * player's movement and anything else the command does, as on the server.
+ * show says whether the explosion of one that kicks the player is to be shown
+ * yet; see Knock_Land.
  *
  * Returns true when this run of the replay has to stop here and start again
  * with the player moved from the start, as a splash came due near them while
@@ -496,7 +706,7 @@ static float Knock_Land(float i, float frame)
  * the view holds on to the shift it had, as it does for the hook; see
  * Move_Start.
  */
-float Knock_Apply(float frame, float clock)
+float Knock_Apply(float frame, float clock, float show)
 {
 	float missed = FALSE;
 
@@ -514,7 +724,7 @@ float Knock_Apply(float frame, float clock)
 
 		kick_applied[i] = TRUE;
 
-		if (Knock_Land(i, frame))
+		if (Knock_Land(i, frame, show))
 			missed = TRUE;
 	}
 
