@@ -42,6 +42,7 @@ static float	frame_may_sound;
 static float	frame_may_projectile;
 static float	last_sound_frame;
 static float	last_projectile_frame;
+static float	replay_shown;	// the newest frame whose state is shown, for cl_predict_debug
 
 void WeaponState_Reset(void)
 {
@@ -374,6 +375,13 @@ static void WeaponState_PlayEffects(float idx, float a)
 		}
 	}
 
+	// Every shot, drawn or not: the kick of its splash is found afresh each time.
+	if (flags & ANIM_PROJECTILE)
+	{
+		Knock_Shot(idx, a, replay_frame, ws_predicted.client_time,
+		           ws_predicted.predflags);
+	}
+
 	if (frame_may_projectile && (flags & ANIM_LGBEAM))
 	{
 		Beam_Predict();
@@ -641,9 +649,97 @@ static void WeaponState_Step(void)
 	WeaponState_Attack(input_buttons);
 }
 
+/*
+ * One run of the replay, from the snapshot over every command the server has
+ * not seen, with the player moved from the start if move_player is set and
+ * otherwise only when something in it asks for that. Returns true, where it
+ * stopped, when it has to run again with them moved; see Knock_Apply.
+ */
+static float WeaponState_ReplayPass(float threshold, float move_player)
+{
+	ws_predicted = ws_server;
+	ws_presented = ws_server;
+	Move_ReplayBegin(ws_state_frame);
+	Hook_ReplayBegin();
+	Knock_ReplayBegin(ws_predicted.client_time);
+
+	if (move_player)
+		Move_Start();
+
+	replay_shown = ws_state_frame;
+
+	// The frame being assembled now has not been sent, so it is not replayed.
+	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
+	{
+		if (!getinputstate(f))
+			break;
+
+		replay_frame = f;
+		// QuakeC's = binds tighter than &&: without the outer parentheses
+		// these would assign (f <= threshold) alone.
+		frame_may_sound = ((f <= threshold) && (f > last_sound_frame));
+		frame_may_projectile = ((f <= threshold) && (f > last_projectile_frame));
+
+		/*
+		 * The hook goes round the weapon as it does on the server: what it does
+		 * to the player before they move, their movement, the weapon once they
+		 * have moved, and then the hook's own flight. A splash due by the
+		 * clock the command starts with lands before all of that.
+		 */
+		Hook_SetFrame(f, f <= threshold);
+
+		if (Knock_Apply(f, ws_predicted.client_time))
+			return TRUE;
+
+		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
+		                                      ws_predicted.client_time));
+
+		Move_Step(f);
+		WeaponState_Step();
+
+		WeaponState_HookFinished(Hook_PostMove(WeaponState_HookInHand(),
+		                                       ws_predicted.client_time));
+
+		if (WeaponState_HookInHand() && Hook_Predictable())
+			ws_predicted.frame = Hook_ViewFrame();
+
+		if (f <= threshold)
+		{
+			ws_presented = ws_predicted;
+			replay_shown = f;
+		}
+	}
+
+	frame_may_sound = FALSE;
+	frame_may_projectile = FALSE;
+
+	/*
+	 * The frame being assembled fires nothing, but it has moved the player as
+	 * far as it has got, and the engine's own prediction includes it. So the
+	 * player and the hook follow it too, and what the pull or a kick comes to
+	 * stays in step with the view it is added to.
+	 */
+	if (getinputstate(clientcommandframe))
+	{
+		Hook_SetFrame(clientcommandframe, FALSE);
+		Move_NewestBegin();
+		Hook_NewestBegin();
+
+		if (Knock_Apply(clientcommandframe, ws_predicted.client_time))
+			return TRUE;
+
+		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
+		Move_Step(clientcommandframe);
+		Hook_PostMove(WeaponState_HookInHand(),
+		              ws_predicted.client_time + input_timelength);
+	}
+
+	return FALSE;
+}
+
 void WeaponState_Replay(void)
 {
-	float threshold, last_shown;
+	float threshold;
 
 	// Not predicting at all: the engine draws the gun and plays every sound.
 	if (!Pred_Enabled())
@@ -670,11 +766,6 @@ void WeaponState_Replay(void)
 		return;
 	}
 
-	ws_predicted = ws_server;
-	ws_presented = ws_server;
-	Move_ReplayBegin(ws_state_frame);
-	Hook_ReplayBegin();
-
 	/*
 	 * Effects and the shown animation lag the newest prediction slightly, so a
 	 * shot's sound, its projectile and its animation all appear together rather
@@ -684,64 +775,19 @@ void WeaponState_Replay(void)
 	                  clientcommandframe - (autocvar_cl_predict_buffer + 1),
 	                  clientcommandframe - 1);
 
-	last_shown = ws_state_frame;
-
-	// The frame being assembled now has not been sent, so it is not replayed.
-	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
-	{
-		if (!getinputstate(f))
-			break;
-
-		replay_frame = f;
-		// QuakeC's = binds tighter than &&: without the outer parentheses
-		// these would assign (f <= threshold) alone.
-		frame_may_sound = ((f <= threshold) && (f > last_sound_frame));
-		frame_may_projectile = ((f <= threshold) && (f > last_projectile_frame));
-
-		/*
-		 * The hook goes round the weapon as it does on the server: what it does
-		 * to the player before they move, their movement, the weapon once they
-		 * have moved, and then the hook's own flight.
-		 */
-		Hook_SetFrame(f, f <= threshold);
-		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
-		                                      ws_predicted.client_time));
-
-		Move_Step();
-		WeaponState_Step();
-
-		WeaponState_HookFinished(Hook_PostMove(WeaponState_HookInHand(),
-		                                       ws_predicted.client_time));
-
-		if (WeaponState_HookInHand() && Hook_Predictable())
-			ws_predicted.frame = Hook_ViewFrame();
-
-		if (f <= threshold)
-		{
-			ws_presented = ws_predicted;
-			last_shown = f;
-		}
-	}
-
-	frame_may_sound = FALSE;
-	frame_may_projectile = FALSE;
-
 	/*
-	 * The frame being assembled fires nothing, but it has moved the player as
-	 * far as it has got, and the engine's own prediction includes it. So the
-	 * player and the hook follow it too, and what the pull comes to stays in
-	 * step with the view it is added to.
+	 * Moving the player in the replay is costly, so it is done only when
+	 * something there needs it. A rocket fired in the replay is found only on
+	 * the way, and if its splash comes due near the player while they are not
+	 * being moved, the replay stops there and runs once more with them moved
+	 * from the start. Each run starts over from the snapshot as every view
+	 * frame does, and the one-shot effects keep to the frames they have not
+	 * played yet, so the second run repeats none of those the first played
+	 * before the splash, and plays those after it from where the kick takes
+	 * the player.
 	 */
-	if (getinputstate(clientcommandframe))
-	{
-		Hook_SetFrame(clientcommandframe, FALSE);
-		Move_NewestBegin();
-		Hook_NewestBegin();
-		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
-		Move_Step();
-		Hook_PostMove(WeaponState_HookInHand(),
-		              ws_predicted.client_time + input_timelength);
-	}
+	if (WeaponState_ReplayPass(threshold, FALSE))
+		WeaponState_ReplayPass(threshold, TRUE);
 
 	Move_ReplayEnd();
 	Hook_ReplayEnd();
@@ -750,7 +796,7 @@ void WeaponState_Replay(void)
 	{
 		print(sprintf("wpred: %g..%g thr %g shown %g idx %g frame %g\n",
 		               ws_state_frame + 1, clientcommandframe - 1, threshold,
-		               last_shown, ws_presented.weapon_index, ws_presented.frame));
+		               replay_shown, ws_presented.weapon_index, ws_presented.frame));
 	}
 }
 

@@ -74,12 +74,32 @@ static vector	shift_from;
 static vector	shift_to;
 static vector	shift_shown;		// what the view was moved by on the last frame
 
+/*
+ * For cl_predict_debug: where the replay last had the player after each
+ * command, with what was done to them, while something was. Once the server
+ * has run the command too, the difference from where it put them is how far
+ * the view has to be put right.
+ */
+static vector	check_org[PRED_BACKUP];
+static vector	check_vel[PRED_BACKUP];
+static float	check_frame[PRED_BACKUP];	// the command a slot holds, or -1
+
+/*
+ * While a hook pulls the player, every command is one the server takes over,
+ * so cl_predict_debug 1 tells only of the first of a run of them, and 2 of
+ * each. A run ends with a base for a command the replay did nothing to.
+ */
+static float	check_run;
+
 void Move_Init(void)
 {
 	sim_plain = spawn();
 	sim_modded = spawn();
 
 	base_have = FALSE;
+
+	for (float i = 0; i < PRED_BACKUP; i++)
+		check_frame[i] = -1;
 }
 
 static vector Move_ReadCoords(void)
@@ -100,6 +120,30 @@ static vector Move_ReadFloats(void)
 	v_y = readfloat();
 	v_z = readfloat();
 	return v;
+}
+
+// The server has run a command the replay had moved the player apart on.
+static void Move_TakenOver(void)
+{
+	float slot = base_frame & PRED_MASK;
+
+	if (check_frame[slot] != base_frame)
+	{
+		check_run = FALSE;
+		return;
+	}
+
+	// the same state can arrive again
+	check_frame[slot] = -1;
+
+	if (check_run && autocvar_cl_predict_debug < 2)
+		return;
+
+	check_run = TRUE;
+
+	print(sprintf("move: server took over at frame %g, off by %g units, %g u/s\n",
+	              base_frame, vlen(base_org - check_org[slot]),
+	              vlen(base_vel - check_vel[slot])));
 }
 
 void Move_Parse(float isnew)
@@ -124,6 +168,39 @@ void Move_Parse(float isnew)
 	// The replay starts after the command this accounts for; see WeaponState_Parse.
 	base_frame = servercommandframe;
 	base_have = TRUE;
+
+	if (autocvar_cl_predict_debug)
+		Move_TakenOver();
+}
+
+/*
+ * What the server scales the kick of the player's own splash by; 0 where that
+ * is left to it. And the splashes of the player's own that it holds for their
+ * clock, as it last sent them; see knock.qc.
+ */
+float Move_KickScale(void)
+{
+	return base_kick_scale;
+}
+
+float Move_SplashCount(void)
+{
+	return base_splashes;
+}
+
+float Move_SplashFired(float i)
+{
+	return base_splash_fired[i];
+}
+
+float Move_SplashDue(float i)
+{
+	return base_splash_due[i];
+}
+
+vector Move_SplashOrigin(float i)
+{
+	return base_splash_org[i];
 }
 
 // Every view frame, whether or not anything is replayed in it.
@@ -164,6 +241,12 @@ static void Move_SimStart(entity e)
 	e.entnum = player_localentnum;
 }
 
+// Whether the base is the one for this replay; see Move_Start.
+float Move_CanStart(void)
+{
+	return base_have && base_frame == replay_from;
+}
+
 /*
  * Something in this replay may do something to the player, so they are moved
  * from the base. That has to be the state after the very command the replay
@@ -176,7 +259,7 @@ void Move_Start(void)
 	if (sim_running)
 		return;
 
-	if (!base_have || base_frame != replay_from)
+	if (!Move_CanStart())
 	{
 		sim_stale = TRUE;
 		return;
@@ -251,16 +334,45 @@ void Move_LeaveGround(void)
 	sim_modded.flags = sim_modded.flags - (sim_modded.flags & FL_ONGROUND);
 }
 
-// The player's movement over one command, which the input_* globals hold.
-void Move_Step(void)
+/*
+ * Keeps where the player is after a command once something has been done to
+ * them, and forgets the command when a replay gets through it with nothing
+ * done; one that could not move them from its base says nothing either way.
+ * See check_org. The newest command can still change, so it is kept once it
+ * has been sent.
+ */
+static void Move_Note(float frame)
 {
-	if (!sim_running)
+	float slot = frame & PRED_MASK;
+
+	if (frame >= clientcommandframe)
 		return;
 
-	runstandardplayerphysics(sim_plain);
+	if (sim_running && sim_forked)
+	{
+		check_org[slot] = sim_modded.origin;
+		check_vel[slot] = sim_modded.velocity;
+		check_frame[slot] = frame;
+	}
+	else if (!sim_stale)
+	{
+		check_frame[slot] = -1;
+	}
+}
 
-	if (sim_forked)
-		runstandardplayerphysics(sim_modded);
+// The player's movement over this command, which the input_* globals hold.
+void Move_Step(float frame)
+{
+	if (sim_running)
+	{
+		runstandardplayerphysics(sim_plain);
+
+		if (sim_forked)
+			runstandardplayerphysics(sim_modded);
+	}
+
+	if (autocvar_cl_predict_debug)
+		Move_Note(frame);
 }
 
 /*

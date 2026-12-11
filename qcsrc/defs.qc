@@ -55,7 +55,8 @@ enumflags
 	PROJECTILE_ANGLES,
 	PROJECTILE_OWNER,
 	PROJECTILE_SPAWN_ORIGIN,
-	PROJECTILE_HOOK		// a grappling hook; a mark with nothing sent for it
+	PROJECTILE_HOOK,	// a grappling hook; a mark with nothing sent for it
+	PROJECTILE_CLOCKS	// to its owner: when it was fired on their clock, and when it explodes
 };
 
 // the state of the player's own grappling hook
@@ -237,6 +238,8 @@ var float autocvar_cl_predict_projectiles	= 1;
 var float autocvar_cl_predict_beam			= 1;
 // 0 shows the grappling hook and its pull as the server sends them
 var float autocvar_cl_predict_hook			= 1;
+// 0 leaves the kick of the player's own rockets to the server
+var float autocvar_cl_predict_knockback		= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces
 var float autocvar_cl_predict_debug			= 0;

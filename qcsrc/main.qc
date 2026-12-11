@@ -121,11 +121,11 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	WeaponState_Replay();
 
 	/*
-	 * What the replay did to the player, a hook's pull, has moved them from
-	 * where the engine's prediction has them. The engine's view keeps its
-	 * height, bob and kick, and is moved by as much. Before anything is drawn:
-	 * the beam starts at the player, and projectiles ask how far from the view
-	 * they are.
+	 * What the replay did to the player, a hook's pull or the kick of their
+	 * own splash, has moved them from where the engine's prediction has them.
+	 * The engine's view keeps its height, bob and kick, and is moved by as
+	 * much. Before anything is drawn: the beam starts at the player, and
+	 * projectiles ask how far from the view they are.
 	 */
 	if (move_view_shift != '0 0 0')
 		setproperty(VF_ORIGIN, (vector)getproperty(VF_ORIGIN) + move_view_shift);
