@@ -800,6 +800,7 @@ typedef struct fb_entvars_s {
 #define PROJECTILE_SPAWN_ORIGIN		(1 << 4)
 #define PROJECTILE_INITIAL			(PROJECTILE_ORIGIN | PROJECTILE_MODEL | PROJECTILE_ANGLES | PROJECTILE_OWNER | PROJECTILE_SPAWN_ORIGIN)
 #define PROJECTILE_HOOK				(1 << 5) // a grappling hook; a mark with nothing sent for it
+#define PROJECTILE_CLOCKS			(1 << 6) // to its owner: when it was fired on their clock, and when it explodes
 
 // the state of a player's grappling hook, as sent to that player
 #define HOOKINFO_OUT				(1 << 0) // thrown and not yet back

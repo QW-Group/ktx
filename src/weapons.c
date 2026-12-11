@@ -71,6 +71,8 @@ void W_FireSpikes(float ox);
 void W_FireLightning(void);
 qbool SendEntity_Projectile(int sendflags)
 {
+	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
+
 	// Any client running csqc runs the csprogs this server ships, so it speaks
 	// this schema.
 	if (!iKey(other, "csqcactive"))
@@ -86,6 +88,16 @@ qbool SendEntity_Projectile(int sendflags)
 	if (streq(self->classname, "hook"))
 	{
 		sendflags |= PROJECTILE_HOOK;
+	}
+	/*
+	 * The owner's client, which predicts the kick of its splash, is told when
+	 * it was fired on their weapon clock. That goes with the owner, which a
+	 * first send carries.
+	 */
+	else if ((sendflags & PROJECTILE_OWNER) && (owner == other) && IsAntilag1()
+			&& streq(self->classname, "rocket") && self->fire_clock)
+	{
+		sendflags |= PROJECTILE_CLOCKS;
 	}
 
 	if (self->pos1[0] == 0 && self->pos1[1] == 0 && self->pos1[2] == 0)
@@ -141,6 +153,13 @@ qbool SendEntity_Projectile(int sendflags)
 		WriteCoord(MSG_CSQC, self->pos1[0]);
 		WriteCoord(MSG_CSQC, self->pos1[1]);
 		WriteCoord(MSG_CSQC, self->pos1[2]);
+	}
+
+	if (sendflags & PROJECTILE_CLOCKS)
+	{
+		WriteFloat(MSG_CSQC, self->fire_clock);
+		// the server time it explodes at; a rocket explodes where it hits
+		WriteFloat(MSG_CSQC, 0);
 	}
 
 	return true;

@@ -1880,8 +1880,12 @@ void WeaponPrediction_CreateEnt(void)
 static qbool MovePrediction_SendEntity(int sendflags)
 {
 	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
+	gedict_t *splashes[MOVEINFO_SPLASH_MASK];
+	gedict_t *splash;
+	float kick_scale;
+	int splash_count = 0;
 	int flags = 0;
-	int i;
+	int i, j;
 
 	if ((owner != other) || !WeaponPrediction_ClientReady(owner))
 	{
@@ -1906,6 +1910,26 @@ static qbool MovePrediction_SendEntity(int sendflags)
 		flags |= MOVEINFO_JUMPHELD;
 	}
 
+	// what the kick of the player's own splash is scaled by; 0 leaves it to the server
+	kick_scale = T_OwnSplashScale(owner);
+	if (kick_scale != 1)
+	{
+		flags |= MOVEINFO_SCALE;
+	}
+
+	/*
+	 * The player's own splashes that wait for their clock; see OwnSplashLand()
+	 * in weapons.c. Each waits for about the player's ping at most, so there is
+	 * seldom more than one, and no more are sent than the count can say.
+	 */
+	for (splash = NextOwnSplash(world, owner); splash && (splash_count < MOVEINFO_SPLASH_MASK);
+			splash = NextOwnSplash(splash, owner))
+	{
+		splashes[splash_count++] = splash;
+	}
+
+	flags |= splash_count << MOVEINFO_SPLASH_SHIFT;
+
 	WriteByte(MSG_CSQC, ENT_MOVEINFO);
 	WriteByte(MSG_CSQC, flags);
 
@@ -1917,6 +1941,23 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	for (i = 0; i < 3; i++)
 	{
 		WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+	}
+
+	if (flags & MOVEINFO_SCALE)
+	{
+		WriteFloat(MSG_CSQC, kick_scale);
+	}
+
+	// when it was fired and when it is due on the player's clock, and where it goes off
+	for (i = 0; i < splash_count; i++)
+	{
+		WriteFloat(MSG_CSQC, splashes[i]->fire_clock);
+		WriteFloat(MSG_CSQC, splashes[i]->splash_due);
+
+		for (j = 0; j < 3; j++)
+		{
+			WriteFloat(MSG_CSQC, splashes[i]->s.v.origin[j]);
+		}
 	}
 
 	return true;
