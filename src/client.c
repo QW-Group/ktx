@@ -3302,6 +3302,7 @@ void ClientDisconnect(void)
 	WeaponPrediction_Cleanup();
 	HookPrediction_Cleanup();
 	MovePrediction_Cleanup();
+	RemoveOwnSplashes(self);
 
 // s: added conditional function call here
 	if (self->k_kicking)
@@ -3975,6 +3976,7 @@ void mv_playback(void);
 void PlayerPreThink(void)
 {
 	float r;
+	float clock_before;
 	qbool zeroFps = false;
 	int k_socd = cvar("k_socd");
 
@@ -3984,6 +3986,8 @@ void PlayerPreThink(void)
 	}
 
 	self->client_predflags = 0;
+	// the weapon clock as the command before this one left it; see LandDueOwnSplashes()
+	clock_before = self->client_time;
 	self->client_time += g_globalvars.frametime;
 	self->client_lastupdated = g_globalvars.time;
 	time_corrected = g_globalvars.time;
@@ -4214,6 +4218,17 @@ void PlayerPreThink(void)
 	CA_player_pre_think();
 
 	race_player_pre_think();
+
+	/*
+	 * The player's own splashes that their clock had reached by the end of the
+	 * last command land now, before the jump and before anything below sets
+	 * their velocity, so that this command moves them with the kick. That is
+	 * where the client that predicts the kick puts it too.
+	 */
+	if (LandDueOwnSplashes(self, clock_before) && self->s.v.deadflag)
+	{
+		return;
+	}
 
 // brokenankle included here
 	if (self->s.v.button2 || self->brokenankle)

@@ -428,6 +428,86 @@ void MidairDamageBonus(gedict_t *attacker, gedict_t *targ, float midheight)
 }
 
 /*
+ * What the attacker's quad and runes, and the target's resistance rune, make of
+ * damage before armor takes its share. T_Damage() reckons the knockback from
+ * what this returns. It does nothing to anyone, so it can also say what damage
+ * not yet done would come to. The death type is the one the target would take:
+ * it is given here rather than read from the target, which is told it only as
+ * the damage is done.
+ */
+float T_DamageMultiplied(gedict_t *targ, gedict_t *attacker, float damage, qbool from_door,
+							deathType_t dtype)
+{
+	// in bloodfest boss damage factor.
+	if (k_bloodfest && attacker->bloodfest_boss)
+	{
+		damage *= 4;
+	}
+
+	// check for quad damage powerup on the attacker
+	// midair quad makes rockets fast, but no change to damage
+	if ((attacker->super_damage_finished > g_globalvars.time) && !from_door
+			&& (dtSTOMP != dtype) && !(int)cvar("k_midair"))
+	{
+		// in dmm4 quad is octa actually, unless tot_mode_enabled(),
+		// then it's possible to set custom multiplier
+		damage *= (deathmatch != 4 ? 4 : tot_mode_enabled() ? FrogbotQuadMultiplier() : 8);
+	}
+
+	// ctf strength rune
+	if (attacker->ctf_flag & CTF_RUNE_STR)
+	{
+		damage *= (cvar("k_ctf_rune_power_str") / 2) + 1;
+	}
+
+	// ctf resistance rune
+	if (targ->ctf_flag & CTF_RUNE_RES)
+	{
+		damage /= (cvar("k_ctf_rune_power_res") / 2) + 1;
+	}
+
+	return damage;
+}
+
+/*
+ * What the knockback of a player's own rocket or grenade splash would be scaled
+ * by now, as T_Damage() would scale it, for a client that predicts it. It is 0
+ * where that client is to leave the kick to the server: where the splash would
+ * not push the player, where it would push them by more than its damage says
+ * (midair adds for height), where it is not dealt as usual (instagib, race), and
+ * where it is not timed on the player's clock at all, which takes the projectile
+ * catch-up; see T_MissileTouch().
+ */
+float T_OwnSplashScale(gedict_t *p)
+{
+	if (!antilag_projectile_cap_ms() || (int)cvar("k_midair") || cvar("k_instagib") || isRACE())
+	{
+		return 0;
+	}
+
+	// T_Damage() passes them over
+	if (!p->s.v.takedamage || ISDEAD(p))
+	{
+		return 0;
+	}
+
+	// clan arena ignores almost all damage while it counts down
+	if (isCA() && match_in_progress && (ra_match_fight != 2))
+	{
+		return 0;
+	}
+
+	// The splash finds the player with findradius(), which passes over what is
+	// not solid, and pushes only what walks.
+	if ((p->s.v.solid == SOLID_NOT) || (p->s.v.movetype != MOVETYPE_WALK))
+	{
+		return 0;
+	}
+
+	return T_DamageMultiplied(p, p, 1, false, dtRL);
+}
+
+/*
  ============
  T_Damage
 
@@ -537,32 +617,11 @@ void T_Damage(gedict_t *targ, gedict_t *inflictor, gedict_t *attacker, float dam
 		midair = true;
 	}
 
-	// in bloodfest boss damage factor.
-	if (k_bloodfest && attacker->bloodfest_boss)
-	{
-		damage *= 4;
-	}
+	damage = T_DamageMultiplied(targ, attacker, damage, streq(inflictor->classname, "door"),
+								targ->deathtype);
 
-	// check for quad damage powerup on the attacker
-	// midair quad makes rockets fast, but no change to damage
-	if ((attacker->super_damage_finished > g_globalvars.time) && strneq(inflictor->classname, "door")
-			&& (dtSTOMP != targ->deathtype) && !midair)
-	{
-		// in dmm4 quad is octa actually, unless tot_mode_enabled(),
-		// then it's possible to set custom multiplier
-		damage *= (deathmatch != 4 ? 4 : tot_mode_enabled() ? FrogbotQuadMultiplier() : 8);
-	}
-
-	// ctf strength rune
-	if (attacker->ctf_flag & CTF_RUNE_STR)
-	{
-		damage *= (cvar("k_ctf_rune_power_str") / 2) + 1;
-	}
-
-	// ctf resistance rune
 	if (targ->ctf_flag & CTF_RUNE_RES)
 	{
-		damage /= (cvar("k_ctf_rune_power_res") / 2) + 1;
 		ResistanceSound(targ);
 	}
 
