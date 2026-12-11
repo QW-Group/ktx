@@ -100,8 +100,8 @@ void Pred_RecordOrigin(void)
 {
 	float slot = clientcommandframe & PRED_MASK;
 
-	// with what the hook's pull came to on the last frame; see hook.qc
-	origin_hist[slot] = pmove_org + hook_view_shift;
+	// with what the replay moved the player by on the last frame; see move.qc
+	origin_hist[slot] = pmove_org + move_view_shift;
 	origin_hist_frame[slot] = clientcommandframe;
 }
 

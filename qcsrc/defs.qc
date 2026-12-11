@@ -28,6 +28,7 @@
 const float ENT_WEAPONINFO	= 1;
 const float ENT_PROJECTILE	= 2;
 const float ENT_HOOKINFO	= 3;
+const float ENT_MOVEINFO	= 4;
 
 // weapon state payload
 enumflags
@@ -64,9 +65,20 @@ enumflags
 	HOOKINFO_ON,		// anchored, and pulling the player
 	HOOKINFO_HIDDEN,	// in a player, where it is not drawn
 	HOOKINFO_CUSTOM,	// the server uses the star and chain models
-	HOOKINFO_ONGROUND,	// the player, not the hook
-	HOOKINFO_NOPREDICT	// the haste rune changes its speeds
+	HOOKINFO_NOPREDICT	= 32	// the haste rune changes its speeds
 };
+
+// how the player moves
+enumflags
+{
+	MOVEINFO_ONGROUND,
+	MOVEINFO_JUMPHELD,	// the engine's jump_held: a jump has started and is still held
+	MOVEINFO_SCALE		// kick_scale follows; it is 1 when it does not
+};
+
+// how many of the player's own splashes are pending rides above the flags
+const float MOVEINFO_SPLASH_SHIFT	= 3;
+const float MOVEINFO_SPLASH_MASK	= 3;
 
 /*
  * Effect bits as the server sends them with a projectile. These are
@@ -122,6 +134,9 @@ const float DEFAULT_GRAVITY		= 800;
 
 // the one usercmd button the weapon state machine cares about
 const float BUTTON_ATTACK	= 1;
+
+// runstandardplayerphysics keeps the engine's jump_held in this .pmove_flags bit
+const float PMF_JUMP_HELD	= 1;
 
 /*
  * A dimension_hit with the low bit cleared, which is the bit the engine gives
@@ -239,11 +254,13 @@ entity	viewweapon;	// the entity carrying our predicted view model
 float	engine_is_ezquake;	// it differs from FTE in places; see where this is read
 float	sv_gravity;	// the server's, which csqc cannot otherwise see
 
+// how far the replay has moved the player from where the engine has them; see move.qc
+vector	move_view_shift;
+
 /*
  * The player's own grappling hook, for the modules that are listed before the
  * one that predicts it.
  */
 float	hook_predicting;	// it is drawn from the prediction this frame
-vector	hook_view_shift;	// how far its pull has moved the player from where the engine has them
 float	hook_custom_models;	// the server uses the star and chain models
 float	hook_own_entnum;	// the server's entity for it, or 0

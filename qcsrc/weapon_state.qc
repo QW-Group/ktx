@@ -672,6 +672,7 @@ void WeaponState_Replay(void)
 
 	ws_predicted = ws_server;
 	ws_presented = ws_server;
+	Move_ReplayBegin(ws_state_frame);
 	Hook_ReplayBegin();
 
 	/*
@@ -699,13 +700,14 @@ void WeaponState_Replay(void)
 
 		/*
 		 * The hook goes round the weapon as it does on the server: what it does
-		 * to the player before they move, the weapon once they have, and then
-		 * the hook's own flight.
+		 * to the player before they move, their movement, the weapon once they
+		 * have moved, and then the hook's own flight.
 		 */
 		Hook_SetFrame(f, f <= threshold);
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
 		                                      ws_predicted.client_time));
 
+		Move_Step();
 		WeaponState_Step();
 
 		WeaponState_HookFinished(Hook_PostMove(WeaponState_HookInHand(),
@@ -727,18 +729,21 @@ void WeaponState_Replay(void)
 	/*
 	 * The frame being assembled fires nothing, but it has moved the player as
 	 * far as it has got, and the engine's own prediction includes it. So the
-	 * hook follows it too, and what its pull comes to stays in step with the
-	 * view it is added to.
+	 * player and the hook follow it too, and what the pull comes to stays in
+	 * step with the view it is added to.
 	 */
 	if (getinputstate(clientcommandframe))
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
+		Move_NewestBegin();
 		Hook_NewestBegin();
 		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
+		Move_Step();
 		Hook_PostMove(WeaponState_HookInHand(),
 		              ws_predicted.client_time + input_timelength);
 	}
 
+	Move_ReplayEnd();
 	Hook_ReplayEnd();
 
 	if (autocvar_cl_predict_debug > 1)
