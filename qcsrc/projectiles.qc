@@ -186,12 +186,31 @@ static void Projectile_Classify(entity e)
 // ever continues one.
 static void Projectile_EmitTrail(void)
 {
+	vector step, to;
+	float pieces;
+
 	if (!self.trail_fx)
 		return;
 
 	// Space emissions out so a high frame rate does not pile particles up.
 	if (cltime < self.trail_time)
 		return;
+
+	/*
+	 * Laid in pieces, each starting where the one before it ended. ezQuake can
+	 * take a piece longer than 140 units for an entity that jumped, and draw
+	 * none of it. The first piece of a projectile is a long one: from the muzzle
+	 * to where the server's catch-up for its shooter's latency has put it.
+	 */
+	pieces = ceil(vlen(self.origin - self.trail_org) / TRAIL_PIECE_MAX);
+	step = (self.origin - self.trail_org) * (1 / max(1, pieces));
+
+	for (; pieces > 1; pieces--)
+	{
+		to = self.trail_org + step;
+		trailparticles(self.trail_fx, self, self.trail_org, to);
+		self.trail_org = to;
+	}
 
 	trailparticles(self.trail_fx, self, self.trail_org, self.origin);
 	self.trail_org = self.origin;
@@ -1031,9 +1050,16 @@ void Projectile_Parse(float isnew)
 		spawn_org = Projectile_ReadVector();
 		self.s_spawn_origin = spawn_org;
 
-		// Start the trail at the muzzle, but only when that is plausibly where
-		// this projectile came from.
-		if (appearing && vlen(spawn_org - self.s_origin) < TRAIL_SEED_RANGE)
+		/*
+		 * Start the trail at the muzzle, but only when that is plausibly where
+		 * this projectile came from: no further back than it flies in the time
+		 * the server can have advanced it by before it is first sent. That is
+		 * its first move, the catch-up for its shooter's latency, which
+		 * k_antilag_projectile_cap_ms can set as high as 255 ms, and the frames
+		 * until the send.
+		 */
+		if (appearing
+			&& vlen(spawn_org - self.s_origin) < vlen(self.s_velocity) * TRAIL_SEED_TIME)
 		{
 			self.trail_org = spawn_org;
 			trail_from_muzzle = TRUE;

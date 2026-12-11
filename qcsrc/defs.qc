@@ -190,7 +190,8 @@ const float HANDOFF_MAX_TIME		= 0.3;
 const float HANDOFF_EASE_FACTOR		= 6;	// ... easing this much of the gap per second
 
 const float TRAIL_PERIOD		= 0.013;	// spacing between trail emissions
-const float TRAIL_SEED_RANGE	= 150;	// trust a muzzle position no further out
+const float TRAIL_SEED_TIME		= 0.4;	// trust a muzzle position no more flight than this back
+const float TRAIL_PIECE_MAX		= 96;	// a trail is laid in pieces no longer than this
 const float TRAIL_OWN_START	= 120;	// our own projectile trails from this far out
 const vector GRENADE_SPIN		= '300 300 300';
 const float SPIN_STEP_MAX		= 0.05;	// cap one frame's worth of tumble
