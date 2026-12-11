@@ -243,7 +243,8 @@ var float autocvar_cl_predict_projectiles	= 1;
 var float autocvar_cl_predict_beam			= 1;
 // 0 shows the grappling hook and its pull as the server sends them
 var float autocvar_cl_predict_hook			= 1;
-// 0 leaves the kick of the player's own rockets and grenades to the server
+// 0 leaves the kick of the player's own rockets and grenades, and the
+// explosion that goes with it, to the server
 var float autocvar_cl_predict_knockback		= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces
