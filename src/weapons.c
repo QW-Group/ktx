@@ -86,9 +86,14 @@ qbool SendEntity_Projectile(int sendflags)
 {
 	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
 
-	// Any client running csqc runs the csprogs this server ships, so it speaks
-	// this schema.
-	if (!iKey(other, "csqcactive"))
+	/*
+	 * Any client running csqc runs the csprogs this server ships, so it speaks
+	 * this schema. The world stands for the demo recorder, which the engine
+	 * writes this way only when the server asks for it with sv_mvd_csqc. Turned
+	 * away, a projectile would be in the demo neither like this nor as the
+	 * ordinary entity it no longer is.
+	 */
+	if ((other != world) && !iKey(other, "csqcactive"))
 	{
 		return false;
 	}
