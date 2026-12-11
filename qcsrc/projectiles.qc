@@ -55,6 +55,7 @@ enum
 .float	explode_time;
 .float	sv_effects;		// the server's effect bits (SVEF_*), not the engine's
 .float	is_local;		// our own prediction, not an entity the server sent
+.float	introduced;		// the server's, once its appearance has been dealt with
 .float	is_hook;		// a grappling hook, which trails a chain to its owner
 .float	hook_custom;	// ... made of the star and chain models
 
@@ -964,6 +965,7 @@ void Projectile_Parse(float isnew)
 	float sendflags = readbyte();
 	vector spawn_org, here;
 	float had_origin = FALSE, trail_from_muzzle = FALSE;
+	float appearing;
 	string model;
 
 	if (isnew)
@@ -973,6 +975,17 @@ void Projectile_Parse(float isnew)
 		self.is_local = FALSE;
 		Projectile_TraceWorldOnly(self);
 	}
+
+	/*
+	 * A projectile appears with the update that brings its model and its
+	 * owner. That is the first one the server sends, but not always the first
+	 * to arrive. When that packet is lost the server goes on sending what
+	 * changes, such as where a grenade is on every frame, and sends all of it
+	 * again only when it learns of the loss. Until then there is nothing to
+	 * draw, and nothing to tell whose it is.
+	 */
+	appearing = (!self.introduced && (sendflags & PROJECTILE_MODEL)
+	             && (sendflags & PROJECTILE_OWNER));
 
 	// before the model is read: what it is decides how that is classified
 	if (sendflags & PROJECTILE_HOOK)
@@ -1015,7 +1028,7 @@ void Projectile_Parse(float isnew)
 
 		// Start the trail at the muzzle, but only when that is plausibly where
 		// this projectile came from.
-		if (isnew && vlen(spawn_org - self.s_origin) < TRAIL_SEED_RANGE)
+		if (appearing && vlen(spawn_org - self.s_origin) < TRAIL_SEED_RANGE)
 		{
 			self.trail_org = spawn_org;
 			trail_from_muzzle = TRUE;
@@ -1037,16 +1050,26 @@ void Projectile_Parse(float isnew)
 		 */
 		Projectile_SeatGrenade(self, self);
 
-		if (isnew)
+		if (appearing)
 		{
 			self.sim_angles = self.angles;
 			self.angle_time = cltime;
 		}
 	}
 
-	// Everything from here is about an entity appearing for the first time.
-	if (!isnew)
+	// Everything from here is about a projectile appearing.
+	if (!appearing)
+	{
+		if (isnew && autocvar_cl_predict_debug)
+		{
+			print(sprintf("proj: server #%g is here before its model and owner\n",
+			              self.entnum));
+		}
+
 		return;
+	}
+
+	self.introduced = TRUE;
 
 	if (autocvar_cl_predict_debug)
 	{
