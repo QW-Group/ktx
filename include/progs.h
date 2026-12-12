@@ -807,6 +807,8 @@ typedef struct fb_entvars_s {
 /* How many of the player's own splashes are pending rides above the flags. */
 #define MOVEINFO_SPLASH_SHIFT		3
 #define MOVEINFO_SPLASH_MASK		0x03
+// ... and above that: the server does not move them as it does one who walks
+#define MOVEINFO_NOWALK				(1 << 5)
 
 struct gedict_s;
 typedef struct antilag_s

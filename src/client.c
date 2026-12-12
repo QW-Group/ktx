@@ -1787,6 +1787,16 @@ static qbool MovePrediction_SendEntity(int sendflags)
 		flags |= MOVEINFO_JUMPHELD;
 	}
 
+	/*
+	 * One held where they are, as a racer is before the start, or moved in some
+	 * other way than one who walks. The client's replay knows only how to walk
+	 * them, so it leaves them to its engine, which is told how they move.
+	 */
+	if (owner->s.v.movetype != MOVETYPE_WALK)
+	{
+		flags |= MOVEINFO_NOWALK;
+	}
+
 	// what the kick of the player's own splash is scaled by; 0 leaves it to the server
 	kick_scale = T_OwnSplashScale(owner);
 	if (kick_scale != 1)

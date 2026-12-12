@@ -604,7 +604,8 @@ void Projectile_DrawChains(void)
 		if (own && hook_predicting)
 			continue;
 
-		from = pmove_org;
+		// the player is drawn where the replay has them; see move.qc
+		from = pmove_org + move_view_shift;
 
 		if (!own)
 		{

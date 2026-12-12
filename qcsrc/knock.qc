@@ -9,8 +9,7 @@
  * moves them. That is the same command whatever the player's ping, and the
  * replay can find it too, so the kick is felt as the rocket the player watched
  * goes off, or as the fuse runs out, rather than a round trip later. The
- * player's movement is replayed with the kick, and the view shifted by how far
- * that takes them from where the engine has them; see move.qc.
+ * player's movement is replayed with the kick; see move.qc.
  *
  * No kick is kept from one view frame to the next. Like everything else in the
  * replay, the kicks are found afresh each time from what the server last sent
@@ -61,12 +60,6 @@ const float KNOCK_RANGE			= 2048;		// a rocket is followed no further than this
  * within a server frame of its due clock.
  */
 const float KNOCK_LATE			= 0.03;
-/*
- * A replay covers about a round trip of commands, and in that the player does
- * not get this much nearer to a splash than its reach. One further off neither
- * starts the player moving nor has the replay run again.
- */
-const float KNOCK_NEAR			= 512;
 const float KNOCK_SLACK			= 0.05;		// a splash this long past the last replay's clock may fall in this one
 const float KNOCK_MAX			= 8;
 
@@ -133,8 +126,7 @@ static float	knock_base_clock;	// the weapon clock the run starts from
 
 /*
  * How far the last replay's clock got past the server's, which is about how
- * far this one's will. A splash due later than that need not have the player
- * moved from the start; if it does come due, the replay runs again.
+ * far this one's will; see Knock_Fuse.
  */
 static float	knock_window;
 
@@ -184,12 +176,6 @@ static void Knock_Add(float fire, float due, vector org, vector show, float sour
 	kick_source[kick_count] = source;
 	kick_applied[kick_count] = FALSE;
 	kick_count++;
-}
-
-// Whether a splash may yet reach the player in this replay; see KNOCK_NEAR.
-static float Knock_Near(vector org)
-{
-	return vlen(org - pmove_org) <= KNOCK_NEAR;
 }
 
 /*
@@ -409,20 +395,19 @@ static void Knock_Follow(entity e)
  * explode_time on the server's clock. Its splash is due once the weapon clock
  * has got as far past the shot as the fuse is long, and it goes off wherever
  * the grenade has got to by then. The run of the replay starts with the clock
- * at clock. Returns whether the player is to be moved from the start of the
- * run for it.
+ * at clock.
  */
-static float Knock_Fuse(entity e, float clock)
+static void Knock_Fuse(entity e, float clock)
 {
 	// the same sum, in the same precision, as the server's
 	float due = e.fire_clock + KNOCK_FUSE;
 
 	if (!e.explode_time)
-		return FALSE;
+		return;
 
 	// gone off; see KNOCK_LATE
 	if (due < clock - KNOCK_LATE)
-		return FALSE;
+		return;
 
 	/*
 	 * Due further on than this run of the replay should get, by how far the
@@ -430,11 +415,11 @@ static float Knock_Fuse(entity e, float clock)
 	 * not worked out until then.
 	 */
 	if (due > clock + knock_window + KNOCK_SLACK)
-		return FALSE;
+		return;
 
 	// gone off, with its splash held in a packet that its removal lags, as a rocket's can
 	if (Knock_Known(e.fire_clock, 0))
-		return FALSE;
+		return;
 
 	// A sample of it comes every server frame, so this is worked out with each.
 	if (e.knock_sample != e.s_time)
@@ -444,20 +429,14 @@ static float Knock_Fuse(entity e, float clock)
 	}
 
 	Knock_Add(e.fire_clock, due, e.knock_org, e.knock_org, KNOCK_GRENADE);
-
-	// it may come due in this run, as a rocket in flight may
-	return Knock_Near(e.knock_org);
 }
 
 /*
  * A run of the replay is about to start, from the server's state, in which the
- * weapon clock is at clock. Finds the kicks the server knows of, and has the
- * player moved from the start of the run when one of them may come due in it.
+ * weapon clock is at clock. Finds the kicks the server knows of.
  */
 void Knock_ReplayBegin(float clock)
 {
-	float wake = FALSE;
-
 	kick_count = 0;
 	knock_base_clock = clock;
 	knock_on = Knock_Enabled();
@@ -471,7 +450,6 @@ void Knock_ReplayBegin(float clock)
 		// its explosion is the server's to show; see Knock_Blast
 		Knock_Add(Move_SplashFired(i), Move_SplashDue(i), Move_SplashOrigin(i),
 		          Move_SplashOrigin(i), KNOCK_HELD);
-		wake = TRUE;
 	}
 
 	for (entity e = world; (e = findfloat(e, owner_num, player_localentnum)); )
@@ -488,9 +466,7 @@ void Knock_ReplayBegin(float clock)
 
 		if (e.proj_kind == PROJ_GRENADE)
 		{
-			if (Knock_Fuse(e, clock))
-				wake = TRUE;
-
+			Knock_Fuse(e, clock);
 			continue;
 		}
 
@@ -513,13 +489,7 @@ void Knock_ReplayBegin(float clock)
 
 		Knock_Add(e.fire_clock, e.knock_due, e.knock_org,
 		          Knock_BlastPoint(e.knock_org, e.s_velocity), KNOCK_FLYING);
-
-		if (e.knock_due <= clock + knock_window + KNOCK_SLACK && Knock_Near(e.knock_org))
-			wake = TRUE;
 	}
-
-	if (wake)
-		Move_Start();
 }
 
 /*
@@ -638,18 +608,16 @@ static float Knock_Tell(float fire)
  * server lands it: they are pushed away from where it went off, by as much as
  * the damage it does them, if it reaches them at all. Its explosion is shown
  * if show is set, which says that what the command before has to show is
- * shown by now.
- *
- * Returns true when the player is not being moved and it may reach them.
+ * shown by now. Nothing lands on a player the replay could not move.
  */
-static float Knock_Land(float i, float frame, float show)
+static void Knock_Land(float i, float frame, float show)
 {
 	vector x = kick_org[i];
 	vector org, push;
 	float d, points;
 
 	if (!Move_Running())
-		return Knock_Near(x);
+		return;
 
 	org = Move_Origin();
 	d = vlen(x - (org + KNOCK_CENTRE));
@@ -661,7 +629,7 @@ static float Knock_Land(float i, float frame, float show)
 			print(sprintf("knock: %s lands before frame %g, %g units off\n",
 			              Knock_Source(kick_source[i]), frame, d));
 		}
-		return FALSE;
+		return;
 	}
 
 	if (!Knock_Reaches(x, org))
@@ -671,7 +639,7 @@ static float Knock_Land(float i, float frame, float show)
 			print(sprintf("knock: %s lands before frame %g behind a wall\n",
 			              Knock_Source(kick_source[i]), frame));
 		}
-		return FALSE;
+		return;
 	}
 
 	// half the damage to the one who fired it
@@ -688,8 +656,6 @@ static float Knock_Land(float i, float frame, float show)
 
 	if (show)
 		Knock_Blast(i);
-
-	return FALSE;
 }
 
 /*
@@ -698,20 +664,11 @@ static float Knock_Land(float i, float frame, float show)
  * player's movement and anything else the command does, as on the server.
  * show says whether the explosion of one that kicks the player is to be shown
  * yet; see Knock_Land.
- *
- * Returns true when this run of the replay has to stop here and start again
- * with the player moved from the start, as a splash came due near them while
- * they were not being moved. From here on it would only be wrong. A base that
- * is not the one for this replay cannot move them; then the run goes on, and
- * the view holds on to the shift it had, as it does for the hook; see
- * Move_Start.
  */
-float Knock_Apply(float frame, float clock, float show)
+void Knock_Apply(float frame, float clock, float show)
 {
-	float missed = FALSE;
-
 	if (!knock_on)
-		return FALSE;
+		return;
 
 	knock_window = clock - knock_base_clock;
 
@@ -723,18 +680,6 @@ float Knock_Apply(float frame, float clock, float show)
 			continue;
 
 		kick_applied[i] = TRUE;
-
-		if (Knock_Land(i, frame, show))
-			missed = TRUE;
+		Knock_Land(i, frame, show);
 	}
-
-	if (!missed)
-		return FALSE;
-
-	if (Move_CanStart())
-		return TRUE;
-
-	// which cannot, and marks the replay as one that could not
-	Move_Start();
-	return FALSE;
 }

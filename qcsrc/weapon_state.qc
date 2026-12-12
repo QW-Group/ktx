@@ -54,7 +54,6 @@ static float	last_projectile_frame;
  */
 static float	last_sound_clock;
 static float	last_projectile_clock;
-static float	replay_shown;	// the newest frame whose state is shown, for cl_predict_debug
 
 void WeaponState_Reset(void)
 {
@@ -679,23 +678,56 @@ static void WeaponState_Step(void)
 }
 
 /*
- * One run of the replay, from the snapshot over every command the server has
- * not seen, with the player moved from the start if move_player is set and
- * otherwise only when something in it asks for that. Returns true, where it
- * stopped, when it has to run again with them moved; see Knock_Apply.
+ * The replay: on top of the snapshot, every command the server has not seen,
+ * with the player moved over each. Where the weapon is not predicted the
+ * player still is moved; see Move_ReplayAlone.
  */
-static float WeaponState_ReplayPass(float threshold, float move_player)
+void WeaponState_Replay(void)
 {
+	float threshold, last_shown;
+
+	// The weapon is not predicted: the engine draws the gun and plays every sound.
+	if (!Pred_WeaponEnabled() || !ws_have_state)
+	{
+		Move_ReplayAlone();
+		return;
+	}
+
+	/*
+	 * The player has just become playable again but every snapshot we hold
+	 * predates that. Replaying now would animate, and fire the effects of, a
+	 * shot belonging to the previous life.
+	 */
+	if (ws_stale)
+	{
+		ws_presented = ws_server;
+		Move_ReplayAlone();
+		return;
+	}
+
+	// Too far behind to reconstruct: the input ring has wrapped.
+	if (clientcommandframe - ws_state_frame >= PRED_MASK)
+	{
+		ws_presented = ws_server;
+		Move_ReplayAlone();
+		return;
+	}
+
+	/*
+	 * Effects and the shown animation lag the newest prediction slightly, so a
+	 * shot's sound, its projectile and its animation all appear together rather
+	 * than the animation running ahead of the rest.
+	 */
+	threshold = bound(ws_state_frame + 1,
+	                  clientcommandframe - (autocvar_cl_predict_buffer + 1),
+	                  clientcommandframe - 1);
+
 	ws_predicted = ws_server;
 	ws_presented = ws_server;
 	Move_ReplayBegin(ws_state_frame);
 	Hook_ReplayBegin();
 	Knock_ReplayBegin(ws_predicted.client_time);
-
-	if (move_player)
-		Move_Start();
-
-	replay_shown = ws_state_frame;
+	last_shown = ws_state_frame;
 
 	// The frame being assembled now has not been sent, so it is not replayed.
 	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
@@ -717,10 +749,7 @@ static float WeaponState_ReplayPass(float threshold, float move_player)
 		 * explosion is shown with what the command before it has to show.
 		 */
 		Hook_SetFrame(f, f <= threshold);
-
-		if (Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold))
-			return TRUE;
-
+		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
 		                                      ws_predicted.client_time));
 
@@ -736,7 +765,7 @@ static float WeaponState_ReplayPass(float threshold, float move_player)
 		if (f <= threshold)
 		{
 			ws_presented = ws_predicted;
-			replay_shown = f;
+			last_shown = f;
 		}
 	}
 
@@ -745,82 +774,21 @@ static float WeaponState_ReplayPass(float threshold, float move_player)
 
 	/*
 	 * The frame being assembled fires nothing, but it has moved the player as
-	 * far as it has got, and the engine's own prediction includes it. So the
-	 * player and the hook follow it too, and what the pull or a kick comes to
-	 * stays in step with the view it is added to.
+	 * far as it has got, as the engine's own prediction has. So the player and
+	 * the hook follow it too.
 	 */
 	if (getinputstate(clientcommandframe))
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
 		Move_NewestBegin();
 		Hook_NewestBegin();
-
-		if (Knock_Apply(clientcommandframe, ws_predicted.client_time,
-		                (clientcommandframe - 1) <= threshold))
-		{
-			return TRUE;
-		}
-
+		Knock_Apply(clientcommandframe, ws_predicted.client_time,
+		            (clientcommandframe - 1) <= threshold);
 		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
 		Move_Step(clientcommandframe);
 		Hook_PostMove(WeaponState_HookInHand(),
 		              ws_predicted.client_time + input_timelength);
 	}
-
-	return FALSE;
-}
-
-void WeaponState_Replay(void)
-{
-	float threshold;
-
-	// The weapon is not predicted: the engine draws the gun and plays every sound.
-	if (!Pred_WeaponEnabled())
-		return;
-
-	if (!ws_have_state)
-		return;
-
-	/*
-	 * The player has just become playable again but every snapshot we hold
-	 * predates that. Replaying now would animate, and fire the effects of, a
-	 * shot belonging to the previous life.
-	 */
-	if (ws_stale)
-	{
-		ws_presented = ws_server;
-		return;
-	}
-
-	// Too far behind to reconstruct: the input ring has wrapped.
-	if (clientcommandframe - ws_state_frame >= PRED_MASK)
-	{
-		ws_presented = ws_server;
-		return;
-	}
-
-	/*
-	 * Effects and the shown animation lag the newest prediction slightly, so a
-	 * shot's sound, its projectile and its animation all appear together rather
-	 * than the animation running ahead of the rest.
-	 */
-	threshold = bound(ws_state_frame + 1,
-	                  clientcommandframe - (autocvar_cl_predict_buffer + 1),
-	                  clientcommandframe - 1);
-
-	/*
-	 * Moving the player in the replay is costly, so it is done only when
-	 * something there needs it. A rocket fired in the replay is found only on
-	 * the way, and if its splash comes due near the player while they are not
-	 * being moved, the replay stops there and runs once more with them moved
-	 * from the start. Each run starts over from the snapshot as every view
-	 * frame does, and the one-shot effects keep to the frames they have not
-	 * played yet, so the second run repeats none of those the first played
-	 * before the splash, and plays those after it from where the kick takes
-	 * the player.
-	 */
-	if (WeaponState_ReplayPass(threshold, FALSE))
-		WeaponState_ReplayPass(threshold, TRUE);
 
 	Move_ReplayEnd();
 	Hook_ReplayEnd();
@@ -829,7 +797,7 @@ void WeaponState_Replay(void)
 	{
 		print(sprintf("wpred: %g..%g thr %g shown %g idx %g frame %g\n",
 		               ws_state_frame + 1, clientcommandframe - 1, threshold,
-		               replay_shown, ws_presented.weapon_index, ws_presented.frame));
+		               last_shown, ws_presented.weapon_index, ws_presented.frame));
 	}
 }
 

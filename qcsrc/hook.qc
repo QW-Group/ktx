@@ -9,9 +9,7 @@
  *
  * An anchored hook moves the player: before each command the server points the
  * player's velocity at the hook. The engine's own prediction knows nothing of
- * that, so while a hook is out the player's movement is replayed with the pull,
- * and the view shifted by how far that takes them from where the engine has
- * them, which is nothing at all until the hook pulls; see move.qc.
+ * that, so the player's movement is replayed with the pull; see move.qc.
  *
  * Only the world stops a predicted hook. One that the server lands on a
  * player, a door or a platform is put right when the server says so.
@@ -54,10 +52,10 @@ static float	hs_have;	// a state has arrived
 static entity	hook_model;	// the predicted hook, as drawn
 
 /*
- * The hook and its chain are drawn as ezQuake draws the player, on their way
- * from where the command before the newest left them to where the newest does;
- * see Move_ViewFraction. Moved a command at a time they would shake against
- * that view.
+ * Where ezQuake draws the player between commands, the hook and its chain are
+ * drawn so too, on their way from where the command before the newest left them
+ * to where the newest does; see Move_ViewFraction. Moved a command at a time
+ * they would shake against that view.
  */
 static float	prev_out;			// as the command before the newest left things:
 static vector	prev_org;			// the hook
@@ -202,18 +200,7 @@ void Hook_ReplayBegin(void)
 	hook_in_flight = FALSE;
 
 	if (!Hook_Predictable() || !player_playable)
-	{
 		hs.flags = hs.flags - (hs.flags & (HOOKINFO_OUT | HOOKINFO_ON));
-		return;
-	}
-
-	/*
-	 * Only a hook that was out as the server sent it pulls in the replay. One
-	 * thrown in the commands being replayed has not been sent yet, so it flies
-	 * and anchors here but pulls nobody until the server has seen the throw.
-	 */
-	if (hs.flags & HOOKINFO_OUT)
-		Move_Start();
 }
 
 /*
@@ -429,7 +416,7 @@ void Hook_NewestBegin(void)
 	prev_org = hs.org;
 }
 
-// After Move_ReplayEnd, whose view shift it reports.
+// After Move_ReplayEnd, which says how far from the engine's player ours is drawn.
 void Hook_ReplayEnd(void)
 {
 	float frac;
@@ -448,7 +435,7 @@ void Hook_ReplayEnd(void)
 
 	if (autocvar_cl_predict_debug > 1 && (hs.flags & HOOKINFO_OUT))
 	{
-		print(sprintf("hook: %s at %s, pull moves the view %g\n",
+		print(sprintf("hook: %s at %s, player drawn %g from the engine's\n",
 		              (hs.flags & HOOKINFO_ON) ? "anchored" : "flying",
 		              vtos(hs.org), vlen(move_view_shift)));
 	}
