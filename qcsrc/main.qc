@@ -111,16 +111,16 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 {
 	clearscene();
 
-	setproperty(VF_DRAWENGINESBAR, TRUE);
-	setproperty(VF_DRAWCROSSHAIR, TRUE);
-
 	Pred_UpdateGravity();
 	Pred_RecordOrigin();
 
 	// Coming back into play: every prediction we hold belongs to the life that
 	// just ended.
 	if (Pred_UpdatePlayer())
+	{
 		WeaponState_Discard();
+		Move_Discard();
+	}
 
 	Move_FrameBegin();
 	Hook_FrameBegin();
@@ -133,14 +133,16 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	WeaponState_Replay();
 
 	/*
-	 * What the replay did to the player, a hook's pull or the kick of their
-	 * own splash, has moved them from where the engine's prediction has them.
-	 * The engine's view keeps its height, bob and kick, and is moved by as
-	 * much. Before anything is drawn: the beam starts at the player, and
-	 * projectiles ask how far from the view they are.
+	 * The player is drawn where the replay has them, which is not where the
+	 * engine's prediction does while a hook pulls them or their own splash
+	 * kicks them. The view goes with them. Before anything is drawn: the beam
+	 * starts at the player, and projectiles ask how far from the view they are.
 	 */
-	if (move_view_shift != '0 0 0')
-		setproperty(VF_ORIGIN, (vector)getproperty(VF_ORIGIN) + move_view_shift);
+	Move_ApplyView();
+
+	// After the view is made, as V_CalcRefdef turns both off as clearscene does.
+	setproperty(VF_DRAWENGINESBAR, TRUE);
+	setproperty(VF_DRAWCROSSHAIR, TRUE);
 
 	Beam_Draw();
 	Hook_Draw();

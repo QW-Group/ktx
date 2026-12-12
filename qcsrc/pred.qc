@@ -4,6 +4,16 @@
  * their grenades fall under.
  */
 
+/*
+ * Whether the server runs the antilag that all of this goes with. Without it
+ * the server sends nothing to predict from, and everything is left to the
+ * engine as if this program were not there.
+ */
+float Pred_Antilag(void)
+{
+	return serverkey("sv_antilag") == "1";
+}
+
 float Pred_Enabled(void)
 {
 	if (autocvar_cl_nopred_weapon)
@@ -16,7 +26,7 @@ float Pred_Enabled(void)
 	if (intermission)
 		return FALSE;
 
-	return serverkey("sv_antilag") == "1";
+	return Pred_Antilag();
 }
 
 /*
@@ -36,7 +46,7 @@ static float Pred_Allowed(float setting)
 	if (setting >= 2)
 		return TRUE;
 
-	return serverkey("sv_antilag") == "1";
+	return Pred_Antilag();
 }
 
 float Pred_SoundEnabled(void)

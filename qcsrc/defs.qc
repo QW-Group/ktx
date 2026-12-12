@@ -80,6 +80,8 @@ enumflags
 // how many of the player's own splashes are pending rides above the flags
 const float MOVEINFO_SPLASH_SHIFT	= 3;
 const float MOVEINFO_SPLASH_MASK	= 3;
+// ... and above that: the server does not move them as it does one who walks
+const float MOVEINFO_NOWALK			= 32;
 
 /*
  * Effect bits as the server sends them with a projectile. These are
@@ -228,6 +230,18 @@ const float BEAM_HOLD			= 0.3;	// keep re-issuing a predicted beam this long
 const float BEAM_SERVER_HOLD	= 0.15;	// treat the server's beam as live this long after one arrives
 
 // ==========================================================================
+// Builtins the generated fteextensions.qc leaves out
+// ==========================================================================
+
+/*
+ * Works the view out as the engine does for its own player, from e's origin,
+ * velocity and FL_ONGROUND: the smoothing of steps, the view height, the bob
+ * and the kick. It also resets the view properties as clearscene does, with
+ * the sbar and the crosshair off, so those are set after it. FTE ignores flags.
+ */
+void(entity e, float flags) V_CalcRefdef = #640;
+
+// ==========================================================================
 // Cvars
 //
 // Named to match ezQuake so a player's existing settings carry over.
@@ -263,7 +277,7 @@ entity	viewweapon;	// the entity carrying our predicted view model
 float	engine_is_ezquake;	// it differs from FTE in places; see where this is read
 float	sv_gravity;	// the server's, which csqc cannot otherwise see
 
-// how far the replay has moved the player from where the engine has them; see move.qc
+// how far from where the engine has the player the replay draws them; see move.qc
 vector	move_view_shift;
 
 /*

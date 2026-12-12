@@ -3,18 +3,20 @@
  *
  * The engine predicts the player from the commands the server has not seen
  * yet, and knows nothing of what the server does to them between those
- * commands, such as a grappling hook's pull. Where that can be predicted, the
- * player's movement is replayed here over the same commands, from where the
- * server had them after the last command it ran: once as the engine moves them,
- * and once with what was done to them. The engine has the first of those
- * already; the view is shifted by the difference between the two, which is
- * nothing at all until something is done.
+ * commands, such as a grappling hook's pull. So the player's movement is
+ * replayed here over the same commands, from where the server had them after
+ * the last command it ran: with the engine's own player physics, and with
+ * what is done to them on the way. They are drawn where that leaves them. The
+ * engine works the view out from there, with its own view height, bob and
+ * kick, and move_view_shift says how far that is from where the engine has
+ * them, for what is drawn from the player.
  *
- * The two are the same until then, so only one of them is moved, and the other
- * starts from it the first time something is done to the player. Moving a
- * player is not cheap: in ezQuake each move sets the engine's own movement
- * state aside and back again, and gathers everything the player could run
- * into.
+ * It is done for a player in play, whether or not the weapon is predicted. One
+ * who is not in play is left to the engine: the physics would walk a corpse.
+ * So is one the server does not move as it does a walking player, such as a
+ * racer held at the start: the engine is told how they move, and the replay is
+ * not. And so is every player where the server does not run its antilag, as it
+ * sends nothing to move them from; see Pred_Antilag.
  */
 
 /*
@@ -40,19 +42,16 @@ static float	base_splash_fired[MOVEINFO_SPLASH_MASK];
 static float	base_splash_due[MOVEINFO_SPLASH_MASK];
 static vector	base_splash_org[MOVEINFO_SPLASH_MASK];
 
-static entity	sim_plain;		// the player as the engine predicts them
-static entity	sim_modded;		// the player with what was done to them
-static float	sim_running;	// the player is being moved in this replay
-static float	sim_forked;		// sim_modded has been moved apart from sim_plain
-static float	sim_applied;	// something has been done to the player in this replay
+static entity	sim;			// the player, as the replay moves them
+static float	sim_running;	// they are being moved in this replay
+static float	sim_applied;	// something has been done to them in this replay
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
-static float	replay_from;	// the command the replay starts after
 
 /*
- * The replay moves in whole commands, and the view does not: ezQuake draws the
- * player on their way from where the command before the newest left them to
- * where the newest does. A shift that jumped a command at a time would shake
- * against that view, so it is moved on the same way between the same two.
+ * The replay moves in whole commands, and what is drawn does not: ezQuake
+ * draws the player on their way from where one command left them to where the
+ * next does. The newest command, when it was first seen and how long it runs
+ * for say how far on that way a frame is.
  */
 static float	move_cmd_frame;		// the newest command, and when it was first seen
 static float	move_cmd_time;
@@ -60,25 +59,54 @@ static float	move_cmd_len;		// how long it runs for
 static float	move_cmd_have;		// it has been replayed this view frame
 
 /*
- * What the shift comes to is kept from the first view of each command, and the
- * view moves to it from wherever it had got to. ezQuake predicts the player
- * once per command, from the server's state as it was then, and draws them
- * between that and the one before. The shift has to be the one that goes with
- * that state: when the server takes over a command's pull, the engine's player
- * jumps on by it and what is added here drops by as much, and those two have to
- * happen together or the view jumps back and forth, most of all as the pull
- * begins and each command adds the most.
+ * Where the player is drawn, with what the engine works the view out from, and
+ * whether they are drawn there on this frame. A frame that does not set
+ * own_now leaves the engine's view as it is.
  */
-static float	shift_cmd_frame;	// the command shift_to was worked out on
-static vector	shift_from;
-static vector	shift_to;
-static vector	shift_shown;		// what the view was moved by on the last frame
+static entity	view_ent;		// handed to V_CalcRefdef, never drawn
+static float	own_now;		// the player is drawn where the replay has them on this frame
+static float	own_prev;		// ... and was on the last frame
+static vector	own_org;
+static vector	own_vel;
+static float	own_flags;
+static float	own_stale;		// the replay could not move them on this frame; see Move_ReplayEnd
+static vector	own_shift_prev;	// how far from the engine's player they were drawn on the last frame
+
+/*
+ * ezQuake builds whole commands at its physics rate, predicts the player
+ * through the newest one once, and draws them between where the last three
+ * commands left them, on a clock made of the commands' lengths that runs a
+ * little behind the present; see CL_LerpMove in its cl_pred.c. The player is
+ * drawn from the replay the same way. A view that started over on each command
+ * would stand still for a frame each time.
+ */
+const float		LERP_JUMP		= 100;	// a step further than this on any axis is not drawn across
+
+static float	lerp_frame;		// the newest command the history was moved on for
+static vector	lerp_org0;		// where the newest command left the player
+static vector	lerp_org1;		// ... and the one before it
+static vector	lerp_org2;
+static float	lerp_time0;		// when each of those ends, on that clock
+static float	lerp_time1;
+static float	lerp_time2;
+static float	lerp_latency;	// how far behind the present the player is drawn
+static float	lerp_now;		// the player is drawn this way on this frame
+static float	lerp_prev;		// ... and was on the last frame
+
+/*
+ * For cl_predict_debug, told of once a second: how far from where the engine
+ * has the player they were drawn.
+ */
+static float	report_start;	// when the second being told of began
+static float	report_frames;	// how many frames it has had
+static float	report_max;		// the furthest the player was drawn from the engine's
+static float	report_stale;	// the frames the replay could not move the player on
 
 /*
  * For cl_predict_debug: where the replay last had the player after each
- * command, with what was done to them, while something was. Once the server
- * has run the command too, the difference from where it put them is how far
- * the view has to be put right.
+ * command, while something was done to them. Once the server has run the
+ * command too, the difference from where it put them is how far the player
+ * has to be put right.
  */
 static vector	check_org[PRED_BACKUP];
 static vector	check_vel[PRED_BACKUP];
@@ -93,8 +121,8 @@ static float	check_run;
 
 void Move_Init(void)
 {
-	sim_plain = spawn();
-	sim_modded = spawn();
+	sim = spawn();
+	view_ent = spawn();
 
 	base_have = FALSE;
 
@@ -122,7 +150,7 @@ static vector Move_ReadFloats(void)
 	return v;
 }
 
-// The server has run a command the replay had moved the player apart on.
+// The server has run a command on which the replay had done something to the player.
 static void Move_TakenOver(void)
 {
 	float slot = base_frame & PRED_MASK;
@@ -174,6 +202,15 @@ void Move_Parse(float isnew)
 }
 
 /*
+ * The player is back in play, and what is held says where the server had
+ * them before that. Nothing is replayed from it; the next to arrive is theirs.
+ */
+void Move_Discard(void)
+{
+	base_have = FALSE;
+}
+
+/*
  * What the server scales the kick of the player's own splash by; 0 where that
  * is left to it. And the splashes of the player's own that it holds for their
  * clock, as it last sent them; see knock.qc.
@@ -206,7 +243,11 @@ vector Move_SplashOrigin(float i)
 // Every view frame, whether or not anything is replayed in it.
 void Move_FrameBegin(void)
 {
-	shift_shown = move_view_shift;
+	own_shift_prev = move_view_shift;
+	own_prev = own_now;
+	own_now = FALSE;
+	lerp_prev = lerp_now;
+	lerp_now = FALSE;
 
 	if (clientcommandframe != move_cmd_frame)
 	{
@@ -217,56 +258,41 @@ void Move_FrameBegin(void)
 	move_view_shift = '0 0 0';
 }
 
-// A replay of the commands after this one is about to start.
+/*
+ * A replay of the commands after this one is about to start, and a player in
+ * play is moved over them from the base. That has to be the state after the
+ * very command the replay starts after, or the replay would run some commands
+ * twice or leave some out; from any other the player is not moved, and they
+ * are drawn as Move_ReplayEnd says.
+ */
 void Move_ReplayBegin(float frame)
 {
-	replay_from = frame;
 	sim_running = FALSE;
-	sim_forked = FALSE;
 	sim_applied = FALSE;
 	sim_stale = FALSE;
 	move_cmd_have = FALSE;
-}
 
-static void Move_SimStart(entity e)
-{
-	setsize(e, '-16 -16 -24', '16 16 32');
-	setorigin(e, base_org);
-	e.velocity = base_vel;
-	e.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
-	e.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
-	e.movetype = MOVETYPE_WALK;
-	e.solid = SOLID_NOT;
-	// the physics leaves out of its way the player whose number this is
-	e.entnum = player_localentnum;
-}
-
-// Whether the base is the one for this replay; see Move_Start.
-float Move_CanStart(void)
-{
-	return base_have && base_frame == replay_from;
-}
-
-/*
- * Something in this replay may do something to the player, so they are moved
- * from the base. That has to be the state after the very command the replay
- * starts after, or the replay would run some commands twice or leave some out;
- * from any other the player is not moved, and the view holds on to the shift it
- * had rather than drop it (see Move_ReplayEnd).
- */
-void Move_Start(void)
-{
-	if (sim_running)
+	if (!player_playable)
 		return;
 
-	if (!Move_CanStart())
+	if (!base_have || base_frame != frame)
 	{
 		sim_stale = TRUE;
 		return;
 	}
 
-	Move_SimStart(sim_plain);
-	Move_SimStart(sim_modded);
+	if (base_flags & MOVEINFO_NOWALK)
+		return;
+
+	setsize(sim, '-16 -16 -24', '16 16 32');
+	setorigin(sim, base_org);
+	sim.velocity = base_vel;
+	sim.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
+	sim.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
+	sim.movetype = MOVETYPE_WALK;
+	sim.solid = SOLID_NOT;
+	// the physics leaves out of its way the player whose number this is
+	sim.entnum = player_localentnum;
 	sim_running = TRUE;
 }
 
@@ -276,37 +302,15 @@ float Move_Running(void)
 	return sim_running;
 }
 
-/*
- * Where the player is and how fast they are going, with what has been done to
- * them, as far as the replay has got.
- */
+// Where the player is and how fast they are going, as far as the replay has got.
 vector Move_Origin(void)
 {
-	if (sim_forked)
-		return sim_modded.origin;
-
-	return sim_plain.origin;
+	return sim.origin;
 }
 
 vector Move_Velocity(void)
 {
-	if (sim_forked)
-		return sim_modded.velocity;
-
-	return sim_plain.velocity;
-}
-
-// The first change to the player: from here the two are moved apart.
-static void Move_Fork(void)
-{
-	if (sim_forked)
-		return;
-
-	setorigin(sim_modded, sim_plain.origin);
-	sim_modded.velocity = sim_plain.velocity;
-	sim_modded.flags = sim_plain.flags;
-	sim_modded.pmove_flags = sim_plain.pmove_flags;
-	sim_forked = TRUE;
+	return sim.velocity;
 }
 
 // Something sets the player moving at this velocity before the command's movement.
@@ -315,23 +319,18 @@ void Move_SetVelocity(vector vel)
 	if (!sim_running)
 		return;
 
-	Move_Fork();
-	sim_modded.velocity = vel;
+	sim.velocity = vel;
 	sim_applied = TRUE;
 }
 
-/*
- * Something takes the player off the ground before the command's movement. On
- * its own that does not count as done to them: the view is not shifted until
- * their velocity has been changed as well.
- */
+// Something takes the player off the ground before the command's movement.
 void Move_LeaveGround(void)
 {
 	if (!sim_running)
 		return;
 
-	Move_Fork();
-	sim_modded.flags = sim_modded.flags - (sim_modded.flags & FL_ONGROUND);
+	sim.flags = sim.flags - (sim.flags & FL_ONGROUND);
+	sim_applied = TRUE;
 }
 
 /*
@@ -348,10 +347,10 @@ static void Move_Note(float frame)
 	if (frame >= clientcommandframe)
 		return;
 
-	if (sim_running && sim_forked)
+	if (sim_running && sim_applied)
 	{
-		check_org[slot] = sim_modded.origin;
-		check_vel[slot] = sim_modded.velocity;
+		check_org[slot] = sim.origin;
+		check_vel[slot] = sim.velocity;
 		check_frame[slot] = frame;
 	}
 	else if (!sim_stale)
@@ -364,12 +363,7 @@ static void Move_Note(float frame)
 void Move_Step(float frame)
 {
 	if (sim_running)
-	{
-		runstandardplayerphysics(sim_plain);
-
-		if (sim_forked)
-			runstandardplayerphysics(sim_modded);
-	}
+		runstandardplayerphysics(sim);
 
 	if (autocvar_cl_predict_debug)
 		Move_Note(frame);
@@ -386,9 +380,10 @@ void Move_NewestBegin(void)
 }
 
 /*
- * How far the view has got from the command before the newest to the newest.
- * FTE's newest command is the one still being put together, which grows with
- * the view, so there it is always all the way.
+ * How far a frame has got from the command before the newest to the newest,
+ * for what is drawn on its way between the two. FTE's newest command is the
+ * one still being put together, which grows with the view, so there it is
+ * always all the way.
  */
 float Move_ViewFraction(void)
 {
@@ -398,44 +393,232 @@ float Move_ViewFraction(void)
 	return bound(0, (cltime - move_cmd_time) / move_cmd_len, 1);
 }
 
-// What has been done to the player has come to this so far in this replay.
-static vector Move_Shift(void)
-{
-	if (sim_running && sim_applied)
-		return sim_modded.origin - sim_plain.origin;
-
-	return '0 0 0';
-}
-
 /*
- * The view is moved by what has been done to the player. A player who was to be
- * moved, from a base that was not the one for this replay, has not been moved at
- * all; the view goes on to where it was going instead, as a shift dropped for a
- * frame and put back on the next would jerk the view away and back.
+ * Where ezQuake would draw the player, as it draws its own: between where the
+ * last three commands left them, on its clock; see lerp_frame. target is where
+ * the replay has them after the newest command, when have says it could move
+ * them; otherwise there is only the history to go on.
  */
-void Move_ReplayEnd(void)
+static vector Move_Between(float have, vector target)
 {
-	float frac = Move_ViewFraction();
+	float newcmd = (move_cmd_frame != lerp_frame);
+	float len = SERVER_FRAME;
+	float steps, simtime, tfrom, tto;
+	vector from, to, d;
 
-	if (engine_is_ezquake)
+	if (move_cmd_have && move_cmd_len > 0)
+		len = move_cmd_len;
+
+	if (!lerp_prev)
 	{
-		if (shift_cmd_frame != move_cmd_frame)
-		{
-			shift_cmd_frame = move_cmd_frame;
-			shift_from = shift_shown;
+		// not drawn this way on the last frame, so the history starts over
+		if (!have)
+			return pmove_org + own_shift_prev;
 
-			if (!sim_stale)
-				shift_to = Move_Shift();
-		}
-
-		move_view_shift = shift_from + (shift_to - shift_from) * frac;
+		lerp_org0 = target;
+		lerp_org1 = target;
+		lerp_org2 = target;
+		lerp_time0 = cltime;
+		lerp_time1 = lerp_time0 - len;
+		lerp_time2 = lerp_time1 - len;
+		lerp_latency = len;
+		lerp_frame = move_cmd_frame;
+		newcmd = FALSE;
 	}
-	else if (sim_stale)
+	else if (newcmd)
 	{
-		move_view_shift = shift_shown;
+		// A command the player could not be moved over is taken to have gone
+		// as the one before it did.
+		if (!have)
+			target = lerp_org0 + (lerp_org0 - lerp_org1);
+
+		/*
+		 * The clock moves on by every command since the last frame, as the
+		 * engine's does when it draws more slowly than it builds them. Only
+		 * the newest one's length is known here, and they are much alike.
+		 */
+		steps = bound(1, move_cmd_frame - lerp_frame, PRED_BACKUP);
+
+		lerp_org2 = lerp_org1;
+		lerp_org1 = lerp_org0;
+		lerp_org0 = target;
+		lerp_time2 = lerp_time1;
+		lerp_time1 = lerp_time0;
+		lerp_time0 = lerp_time0 + len * steps;
+		lerp_frame = move_cmd_frame;
+	}
+
+	lerp_now = TRUE;
+
+	/*
+	 * The engine keeps how far behind the present it draws between the oldest
+	 * and the newest command it holds, and takes a little off it with each new
+	 * one, so the view creeps towards the present. Where the player is drawn
+	 * goes by the clock as it stood before it was put right, as there.
+	 */
+	simtime = cltime - lerp_latency;
+
+	if (simtime > lerp_time0)
+		lerp_latency = cltime - lerp_time0;
+	else if (simtime < lerp_time2)
+		lerp_latency = cltime - lerp_time2;
+	else if (newcmd)
+		lerp_latency = lerp_latency - min(len * 0.005, 0.001);
+
+	if (simtime > lerp_time1)
+	{
+		from = lerp_org1;
+		to = lerp_org0;
+		tfrom = lerp_time1;
+		tto = lerp_time0;
 	}
 	else
 	{
-		move_view_shift = Move_Shift();
+		from = lerp_org2;
+		to = lerp_org1;
+		tfrom = lerp_time2;
+		tto = lerp_time1;
 	}
+
+	// a teleport, or the like, is not drawn on the way
+	d = to - from;
+
+	if (fabs(d_x) > LERP_JUMP || fabs(d_y) > LERP_JUMP || fabs(d_z) > LERP_JUMP)
+		return lerp_org0;
+
+	if (tto <= tfrom)
+		return to;
+
+	return from + d * bound(0, (simtime - tfrom) / (tto - tfrom), 1);
+}
+
+// Whether ezQuake draws its player between commands, as Move_Between does.
+static float Move_EngineLerps(void)
+{
+	if (!engine_is_ezquake)
+		return FALSE;
+
+	return cvar("cl_independentPhysics") && !cvar("cl_nolerp");
+}
+
+/*
+ * The end of a replay. The player is drawn where it has them. A replay that
+ * could not move them from its base has them follow the engine's player from
+ * where they were drawn on the last frame: left to the engine for a frame and
+ * taken back on the next, they would jerk away and back. With nothing to go
+ * on, and for one who is not in play, the engine's view is left as it is.
+ */
+void Move_ReplayEnd(void)
+{
+	vector org = pmove_org + own_shift_prev;
+
+	if (sim_running)
+	{
+		org = sim.origin;
+		own_vel = sim.velocity;
+		own_flags = sim.flags;
+	}
+	else if (!sim_stale || !own_prev)
+	{
+		return;
+	}
+
+	if (Move_EngineLerps())
+		org = Move_Between(sim_running, org);
+
+	own_org = org;
+	own_now = TRUE;
+	own_stale = !sim_running;
+	move_view_shift = org - pmove_org;
+}
+
+/*
+ * The player's movement replayed on its own, where the weapon is not: over
+ * every command the server has not run, and the one still being put together,
+ * as the weapon's replay goes over them; see WeaponState_Replay.
+ */
+void Move_ReplayAlone(void)
+{
+	// A demo has no commands to replay and no player of ours to move, and
+	// without the server's antilag the player is the engine's to move.
+	if (isdemo() || !Pred_Antilag() || !base_have)
+		return;
+
+	// too far behind: the commands since are no longer held
+	if (clientcommandframe - base_frame >= PRED_MASK)
+		return;
+
+	Move_ReplayBegin(base_frame);
+
+	for (float f = base_frame + 1; f < clientcommandframe; f++)
+	{
+		if (!getinputstate(f))
+			break;
+
+		Move_Step(f);
+	}
+
+	if (getinputstate(clientcommandframe))
+	{
+		Move_NewestBegin();
+		Move_Step(clientcommandframe);
+	}
+
+	Move_ReplayEnd();
+}
+
+/*
+ * For cl_predict_debug, on every frame the player is drawn where the replay has
+ * them: how far that is from the engine's player, told of once a second. With
+ * nothing done to the player the figure should be near nothing in ezQuake. FTE
+ * draws its own player about a network frame in the past and the replay runs
+ * to the present, so there it comes to a few units while they run.
+ */
+static void Move_Report(void)
+{
+	if (!report_frames || cltime < report_start)
+	{
+		report_start = cltime;
+		report_max = 0;
+		report_stale = 0;
+	}
+
+	report_frames++;
+	report_max = max(report_max, vlen(move_view_shift));
+
+	if (own_stale)
+		report_stale++;
+
+	if (cltime - report_start < 1)
+		return;
+
+	print(sprintf("move: drawn up to %g units from the engine's player over %g frames\n",
+	              report_max, report_frames));
+
+	if (report_stale)
+	{
+		print(sprintf("move: the replay could not move the player on %g frames, and they followed the engine's\n",
+		              report_stale));
+	}
+
+	report_frames = 0;
+}
+
+/*
+ * The view goes where the player is drawn, before anything is drawn: the
+ * engine works it out from where the replay has them, as it would from its own
+ * prediction.
+ */
+void Move_ApplyView(void)
+{
+	if (!own_now)
+		return;
+
+	view_ent.origin = own_org;
+	view_ent.velocity = own_vel;
+	view_ent.flags = own_flags & FL_ONGROUND;
+	V_CalcRefdef(view_ent, 0);
+
+	if (autocvar_cl_predict_debug)
+		Move_Report();
 }
