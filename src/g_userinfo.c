@@ -264,7 +264,7 @@ qbool ClientUserInfoChanged(int after)
 //	G_bprint(2, "'%s' '%s' '%s'\n", arg_0, arg_1, arg_2 );
 
 	if (after && !strcmp(arg_1, "name")) {
-		trap_CmdArgv(2, self->netname, CLIENT_NAME_LEN);
+		infokey(self, "name", self->netname, CLIENT_NAME_LEN);
 		return false;
 	}
 	if (streq("team", arg_1))
