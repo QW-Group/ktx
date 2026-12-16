@@ -868,7 +868,7 @@ void FirstFrame(void)
 	RegisterCvar("dr");
 	RegisterCvar("dp");
 	RegisterCvar("k_frp");
-	RegisterCvar("k_highspeed");
+	RegisterCvarEx("k_highspeed", "320");
 	RegisterCvar("k_freeze");
 	RegisterCvar("k_free_mode");
 	RegisterCvar("k_allowed_free_modes");
