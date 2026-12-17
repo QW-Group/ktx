@@ -506,6 +506,7 @@ qbool Prediction_ClientReady(gedict_t *p);
 qbool MovePrediction_Told(gedict_t *p);
 qbool TeleportPlain(gedict_t *player);
 float WeaponTime(float command_time);
+qbool JustSpawned(gedict_t *p);
 void antilag_reset(void);
 antilag_t *antilag_create_player(gedict_t *e);
 antilag_t *antilag_create_world(gedict_t *e);

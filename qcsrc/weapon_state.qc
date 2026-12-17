@@ -203,6 +203,9 @@ void WeaponState_Parse(float isnew)
 	ws_have_state = TRUE;
 	ws_stale = FALSE;
 
+	// the movement discards a jump by the same clock; see Move_Clock
+	Move_Clock(ws_state_frame, ws_server.client_time, respawn_clock);
+
 	if (isnew)
 		vw_lerptime = 0;
 }

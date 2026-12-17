@@ -59,6 +59,20 @@ static float	sim_teleported;	// the command just replayed left them in a telepor
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
 
 /*
+ * For a moment after a spawn the server discards a jump: it takes from the
+ * player the speed the jump is about to give them; see PlayerJump. It counts
+ * that moment on the weapon clock, which the weapon's state brings: what the
+ * clock stood at as a command ended, and as the player last spawned. The
+ * replay takes the clock on from there over its commands, and holds the time
+ * since the spawn against the moment as the weapon does; see WeaponState_Step.
+ */
+static float	clock_frame;	// the command the clock is known as of
+static float	clock_time;		// what it stood at as that command ended
+static float	clock_spawn;	// what it stood at as the player last spawned
+static float	sim_clock;		// the clock as the command just replayed ended
+static float	sim_spawn;		// clock_spawn, or long before where the clock is not known for the base
+
+/*
  * The replay moves in whole commands, and what is drawn need not: ezQuake can
  * draw the player on their way from where one command left them to where the
  * next does; see Move_EngineLerps. The newest command, when it was first seen
@@ -237,6 +251,15 @@ void Move_Parse(float isnew)
 
 	if (autocvar_cl_predict_debug)
 		Move_TakenOver();
+}
+
+// The weapon clock as this command ended on the server, and as the player
+// last spawned; see clock_frame.
+void Move_Clock(float frame, float clock, float spawn)
+{
+	clock_frame = frame;
+	clock_time = clock;
+	clock_spawn = spawn;
 }
 
 /*
@@ -424,6 +447,8 @@ void Move_ReplayBegin(float frame)
 	sim.velocity = base_vel;
 	sim.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
 	sim.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
+	sim_clock = clock_time;
+	sim_spawn = (clock_frame == frame) ? clock_spawn : clock_time - 1;
 	sim.movetype = MOVETYPE_WALK;
 	sim.solid = SOLID_NOT;
 	// the physics leaves out of its way the player whose number this is
@@ -508,6 +533,12 @@ void Move_Step(float frame)
 
 	if (sim_running)
 	{
+		sim_clock += input_timelength;
+
+		// a jump the server discards: the 270 it adds leaves them with no speed upwards
+		if (sim_clock - sim_spawn < RESPAWN_GUARD && (input_buttons & BUTTON_JUMP))
+			sim.velocity_z = -270;
+
 		runstandardplayerphysics(sim);
 
 		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))

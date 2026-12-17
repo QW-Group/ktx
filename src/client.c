@@ -2966,11 +2966,27 @@ void PlayerDeathThink(void)
 	k_respawn(self, true);
 }
 
+/*
+ * Whether the player spawned less than 50 ms ago. Their attacks and jumps are
+ * discarded for that long, like ktpro. With KTX's own antilag it is counted on
+ * their own clock, client_time, where a client that predicts them can follow
+ * it, and otherwise on the server's.
+ */
+qbool JustSpawned(gedict_t *p)
+{
+	if (IsAntilag1())
+	{
+		return (p->client_spawn_time + 0.05) > p->client_time;
+	}
+
+	return (p->spawn_time + 0.05) > g_globalvars.time;
+}
+
 void PlayerJump(void)
 {
 	//vec3_t start, end;
 
-	if ((self->spawn_time + 0.05) > g_globalvars.time)
+	if (JustSpawned(self))
 	{
 		self->s.v.velocity[2] = -270; // discard +jump till 50 ms after respawn, like ktpro
 		self->s.v.flags = (int)self->s.v.flags & ~FL_JUMPRELEASED;

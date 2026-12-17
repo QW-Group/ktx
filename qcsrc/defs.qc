@@ -129,8 +129,9 @@ enumflags
 const float STAT_KTX_GRAVITY	= 32;
 const float DEFAULT_GRAVITY		= 800;
 
-// the one usercmd button the weapon state machine cares about
+// the usercmd buttons the prediction reads
 const float BUTTON_ATTACK	= 1;
+const float BUTTON_JUMP		= 2;
 
 // runstandardplayerphysics keeps the engine's jump_held in this .pmove_flags bit
 const float PMF_JUMP_HELD	= 1;
@@ -171,7 +172,7 @@ const float PRED_MASK			= 63;
 
 const float LG_SOUND_WINDOW		= 0.6;	// lightning re-triggers its sound this often
 const float LG_ATTACK_TIME		= 0.2;	// lightning refire, overrides the table
-const float RESPAWN_GUARD		= 0.05;	// server discards attacks this long after spawning
+const float RESPAWN_GUARD		= 0.05;	// server discards attacks and jumps this long after spawning
 const float ATTACK_HOLDOFF		= 0.05;	// and holds the weapon shut this long while it cannot fire
 const float SHOT_SAME_WINDOW	= 0.05;	// shots closer than this on the weapon clock are the same shot
 const float NEWMIS_STEP			= 0.05;	// the server advances a new missile one frame
