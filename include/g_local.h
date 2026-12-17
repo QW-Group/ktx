@@ -503,6 +503,8 @@ void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e);
 void antilag_unmove_specific(gedict_t *ent);
 void antilag_unmove_all(void);
 qbool Prediction_ClientReady(gedict_t *p);
+qbool MovePrediction_Told(gedict_t *p);
+qbool TeleportPlain(gedict_t *player);
 float WeaponTime(float command_time);
 void antilag_reset(void);
 antilag_t *antilag_create_player(gedict_t *e);
@@ -668,6 +670,7 @@ void spawn_tfog(vec3_t org);
 #define	TFLAGS_SND_SRC				(1<<3)
 #define	TFLAGS_SND_DST				(1<<4)
 #define	TFLAGS_VELOCITY_ADJUST		(1<<5)
+#define	TFLAGS_CLIENT_TURNS			(1<<6)	// the player's client turns their view itself
 
 void teleport_player(gedict_t *player, vec3_t origin, vec3_t angles, int flags);
 

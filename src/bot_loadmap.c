@@ -138,6 +138,8 @@ static void fb_spawn_trigger_teleport(gedict_t *ent)
 	//G_Printf("> virtual [%f %f %f] [%f %f %f]\n", PASSVEC3(ent->fb.virtual_mins), PASSVEC3(ent->fb.virtual_maxs));
 	setsize(ent, ent->s.v.mins[0] - 32, ent->s.v.mins[1] - 32, ent->s.v.mins[2],
 			ent->s.v.maxs[0] + 32, ent->s.v.maxs[1] + 32, ent->s.v.maxs[2]);
+	// where it takes a player from has changed, for clients told of it: see SendEntity_Teleport()
+	SetSendNeeded(ent, 1, 0);
 	VectorSet(ent->s.v.view_ofs, 0.5 * (ent->s.v.absmax[0] - ent->s.v.absmin[0]),
 				0.5 * (ent->s.v.absmax[1] - ent->s.v.absmin[1]),
 				0.5 * (ent->s.v.absmax[2] - ent->s.v.absmin[2]));

@@ -570,7 +570,11 @@ void teleport_player(gedict_t *player, vec3_t origin, vec3_t angles, int flags)
 			player->attack_finished = WeaponTime(player->client_time) + 0.25;
 		}
 
-		player->s.v.fixangle = 1;	// turn this way immediately
+		// turn this way immediately, unless their client has done it: see teleport_touch()
+		if (!(flags & TFLAGS_CLIENT_TURNS))
+		{
+			player->s.v.fixangle = 1;
+		}
 
 // <Tonik> qqshka|Tara, teleport_time these days is used by waterjump code
 //		player->s.v.teleport_time = g_globalvars.time + 0.7;
@@ -694,9 +698,30 @@ void teleport_player(gedict_t *player, vec3_t origin, vec3_t angles, int flags)
 	}
 }
 
+/*
+ * Whether a teleporter takes this player by its touch alone and sends them on
+ * at its own speed, which is all that a client which takes its player through
+ * one ahead of the server is told of them. Rocket arena and race pick who goes
+ * through, and yawn mode lets a player out at their own speed.
+ */
+qbool TeleportPlain(gedict_t *player)
+{
+	return (player->s.v.solid == SOLID_SLIDEBOX) && !isRA() && !isRACE() && !k_yawnmode;
+}
+
+/*
+ * Whether clients are told of this teleporter. One that waits to be fired is
+ * not: a client could not say when it works.
+ */
+static qbool TeleportTold(gedict_t *tele)
+{
+	return IsAntilag1() && !tele->targetname && ExtFieldCanSetSendEntity();
+}
+
 void teleport_touch(void)
 {
 	gedict_t *t;
+	int flags = TFLAGS_FOG_SRC | TFLAGS_FOG_DST | TFLAGS_SND_SRC | TFLAGS_SND_DST | TFLAGS_VELOCITY_ADJUST;
 
 	if (self->targetname)
 	{
@@ -755,10 +780,27 @@ void teleport_touch(void)
 		self = tele;
 	}
 
-	other->teleported = 1;
+	/*
+	 * A client that was told of this teleporter takes its player through in its
+	 * replay of the commands the server has yet to run, and turns their view as
+	 * it does: the commands after this one are made facing the way out. So the
+	 * angle is not forced on it, which would also have the engine turn those
+	 * commands again, as it does for a player who learns of the turn a round
+	 * trip late. The count sent with how the player moves says that it was
+	 * done; see MovePrediction_SendEntity().
+	 */
+	if ((other->ct == ctPlayer) && TeleportTold(self) && TeleportPlain(other) && MovePrediction_Told(other))
+	{
+		other->client_turns++;
+		flags |= TFLAGS_CLIENT_TURNS;
+	}
+	else
+	{
+		other->teleported = 1;
+	}
+
 	other->teleport_time = g_globalvars.time;
-	teleport_player(other, t->s.v.origin, t->mangle,
-	TFLAGS_FOG_SRC | TFLAGS_FOG_DST | TFLAGS_SND_SRC | TFLAGS_SND_DST | TFLAGS_VELOCITY_ADJUST);
+	teleport_player(other, t->s.v.origin, t->mangle, flags);
 
 #ifdef BOT_SUPPORT
 	if (bots_enabled())
@@ -792,6 +834,76 @@ void teleport_use(void)
 	self->think = (func_t) SUB_Null;
 }
 
+/*
+ * A teleporter, as told to a client that replays its player's movement, which
+ * goes with the server's own antilag: where a player's origin has to be for
+ * the teleporter to take them, where it lets them out, and which way. It is
+ * sent wherever the client is, and again only if that changes. The demo
+ * recorder has no use for it.
+ */
+static qbool SendEntity_Teleport(int sendflags)
+{
+	gedict_t *dest;
+	vec3_t lo, hi;
+	int i;
+
+	if ((other == world) || !MovePrediction_Told(other))
+	{
+		return false;
+	}
+
+	dest = find(world, FOFS(targetname), self->target);
+	if (!dest)
+	{
+		return false;
+	}
+
+	// The engine has a player touch it when their box, a unit wider all round
+	// as this one is, reaches it: see SV_LinkEdict() and SV_AreaEdicts() there.
+	VectorSet(lo, self->s.v.absmin[0] - VEC_HULL_MAX[0] - 1, self->s.v.absmin[1] - VEC_HULL_MAX[1] - 1,
+				self->s.v.absmin[2] - VEC_HULL_MAX[2] - 1);
+	VectorSet(hi, self->s.v.absmax[0] - VEC_HULL_MIN[0] + 1, self->s.v.absmax[1] - VEC_HULL_MIN[1] + 1,
+				self->s.v.absmax[2] - VEC_HULL_MIN[2] + 1);
+
+#ifdef BOT_SUPPORT
+	// With bots on, their code makes it wider and takes only one who is this far
+	// in: see NoItemTouch().
+	if (bots_enabled())
+	{
+		for (i = 0; i < 3; i++)
+		{
+			lo[i] = max(lo[i], self->fb.virtual_mins[i]);
+			hi[i] = min(hi[i], self->fb.virtual_maxs[i]);
+		}
+	}
+#endif
+
+	WriteByte(MSG_CSQC, ENT_TELEPORT);
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteCoord(MSG_CSQC, lo[i]);
+	}
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteCoord(MSG_CSQC, hi[i]);
+	}
+
+	// as floats: the player is put exactly there, and sent off exactly that way
+	for (i = 0; i < 3; i++)
+	{
+		WriteFloat(MSG_CSQC, dest->s.v.origin[i]);
+	}
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteFloat(MSG_CSQC, dest->mangle[i]);
+	}
+
+	return true;
+}
+
 /*QUAKED trigger_teleport (.5 .5 .5) ? PLAYER_ONLY SILENT
  Any object touching this will be transported to the corresponding info_teleport_destination gedict_t*. You must set the "target" field, and create an object with a "targetname" field that matches.
 
@@ -810,6 +922,12 @@ void SP_trigger_teleport(void)
 	}
 
 	self->use = (func_t) teleport_use;
+
+	if (TeleportTold(self))
+	{
+		ExtFieldSetSendEntity(self, (func_t) SendEntity_Teleport);
+		ExtFieldSetPvsFlags(self, 3);
+	}
 
 	if (!((int)(self->s.v.spawnflags) & SILENT))
 	{

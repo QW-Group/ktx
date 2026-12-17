@@ -20,6 +20,9 @@
  *
  * The plats and doors the server hands over to us are moved here, and of all
  * that moves the player only this replay knows of them; see mover.qc.
+ *
+ * A command that leaves the player in a teleporter puts them at its exit; see
+ * teleport.qc.
  */
 
 /*
@@ -32,6 +35,7 @@ static float	base_flags;			// MOVEINFO_*
 static vector	base_org;
 static vector	base_vel;
 static float	base_kick_scale;	// what the server scales the player's knockback by
+static float	base_teleports;		// how many teleporters have taken them; see teleport.qc
 
 /*
  * The player's own splashes that the server has yet to apply, as many as the
@@ -48,6 +52,7 @@ static vector	base_splash_org[MOVEINFO_SPLASH_MASK];
 static entity	sim;			// the player, as the replay moves them
 static float	sim_running;	// they are being moved in this replay
 static float	sim_applied;	// something has been done to them in this replay; see check_org
+static float	sim_teleported;	// the command just replayed left them in a teleporter
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
 
 /*
@@ -174,6 +179,7 @@ static void Move_TakenOver(void)
 void Move_Parse(float isnew)
 {
 	base_flags = readbyte();
+	base_teleports = readbyte();
 	base_org = Read_Coords();
 	base_vel = Read_Coords();
 	base_kick_scale = 1;
@@ -193,6 +199,8 @@ void Move_Parse(float isnew)
 	// The replay starts after the command this accounts for; see WeaponState_Parse.
 	base_frame = servercommandframe;
 	base_have = TRUE;
+
+	Teleport_Base(base_teleports, base_org, isnew);
 
 	if (autocvar_cl_predict_debug)
 		Move_TakenOver();
@@ -266,6 +274,7 @@ void Move_ReplayBegin(float frame)
 {
 	sim_running = FALSE;
 	sim_applied = FALSE;
+	sim_teleported = FALSE;
 	sim_stale = FALSE;
 	move_cmd_have = FALSE;
 
@@ -297,6 +306,8 @@ void Move_ReplayBegin(float frame)
 	// the physics leaves out of its way the player whose number this is
 	sim.entnum = player_localentnum;
 	sim_running = TRUE;
+
+	Teleport_ReplayBegin(base_teleports);
 }
 
 // Whether the player is being moved in this replay.
@@ -362,14 +373,34 @@ static void Move_Note(float frame)
 	}
 }
 
-// The player's movement over this command, which the input_* globals hold.
+/*
+ * The player's movement over this command, which the input_* globals hold. One
+ * the server will see as it is here takes them through a teleporter it leaves
+ * them in; the one still being put together may yet end somewhere else.
+ */
 void Move_Step(float frame)
 {
+	sim_teleported = FALSE;
+
 	if (sim_running)
+	{
 		runstandardplayerphysics(sim);
+
+		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))
+			sim_teleported = Teleport_Take(sim);
+
+		if (sim_teleported)
+			sim_applied = TRUE;
+	}
 
 	if (autocvar_cl_predict_debug)
 		Move_Note(frame);
+}
+
+// Whether the command just replayed took the player through a teleporter.
+float Move_Teleported(void)
+{
+	return sim_teleported;
 }
 
 /*
@@ -547,6 +578,7 @@ void Move_ReplayEnd(void)
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
 		own_ride = Mover_Ridden(sim);
+		Teleport_ReplayEnd();
 	}
 	else if (!sim_stale || !own_prev)
 	{

@@ -18,6 +18,7 @@ void CSQC_Init(float apilevel, string enginename, float engineversion)
 	Sound_Reset();
 	Move_Init();
 	Mover_Init();
+	Teleport_Init();
 	Hook_Init();
 	WeaponState_Reset();
 	Beam_Clear();
@@ -61,6 +62,10 @@ void CSQC_Ent_Update(float isnew)
 		Mover_Parse(isnew);
 		break;
 
+	case ENT_TELEPORT:
+		Teleport_Parse(isnew);
+		break;
+
 	default:
 		// Anything else means our idea of the stream has diverged from the
 		// server's, and every following byte is garbage.
@@ -85,9 +90,9 @@ void CSQC_Ent_Remove(void)
 /*
  * Temp entities come past here before the engine draws them. Returning false
  * rewinds the read, so the engine parses and draws one exactly as it normally
- * would, which is what becomes of all but an explosion the player has been
- * shown already. Returning true takes it from the engine, and then all of it
- * has to have been read.
+ * would, which is what becomes of all but an explosion or a teleporter's flash
+ * the player has been shown already. Returning true takes it from the engine,
+ * and then all of it has to have been read.
  */
 float CSQC_Parse_TempEntity(void)
 {
@@ -99,6 +104,13 @@ float CSQC_Parse_TempEntity(void)
 		org = Read_Coords();
 
 		return Knock_ServerExplosion(org);
+	}
+
+	if (kind == TE_TELEPORT)
+	{
+		org = Read_Coords();
+
+		return Teleport_ServerFog(org);
 	}
 
 	if (kind == TE_LIGHTNING2)
@@ -148,6 +160,7 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	 * starts at the player, and projectiles ask how far from the view they are.
 	 */
 	Move_ApplyView();
+	Teleport_ApplyView();
 
 	// After the view is made, as V_CalcRefdef turns both off as clearscene does.
 	setproperty(VF_DRAWENGINESBAR, TRUE);
@@ -174,6 +187,10 @@ float CSQC_Event_Sound(float entnum, float channel, string soundname,
                        float vol, float attenuation, vector pos,
                        float pitchmod, float flags)
 {
+	// A teleport is shown with its sound whatever the weapon's are left to.
+	if (Teleport_ServerSound(entnum, soundname, pos))
+		return TRUE;
+
 	if (!Pred_WeaponEnabled() || !autocvar_cl_predict_weaponsound)
 		return FALSE;
 
