@@ -1827,6 +1827,11 @@ static qbool MovePrediction_SendEntity(int sendflags)
 		flags |= MOVEINFO_NOWALK;
 	}
 
+	if (!TeleportPlain(owner))
+	{
+		flags |= MOVEINFO_NOTELEPORT;
+	}
+
 	// what the kick of the player's own splash is scaled by; 0 leaves it to the server
 	kick_scale = T_OwnSplashScale(owner);
 	if (kick_scale != 1)
@@ -1849,6 +1854,8 @@ static qbool MovePrediction_SendEntity(int sendflags)
 
 	WriteByte(MSG_CSQC, ENT_MOVEINFO);
 	WriteByte(MSG_CSQC, flags);
+	// how many teleporters have taken them and left the turn to this client
+	WriteByte(MSG_CSQC, owner->client_turns & 255);
 
 	for (i = 0; i < 3; i++)
 	{
@@ -1885,6 +1892,18 @@ static qbool MovePrediction_SendEntity(int sendflags)
 static qbool MovePrediction_EntValid(gedict_t *info)
 {
 	return info && (info->s.v.owner == EDICT_TO_PROG(self))
+			&& (info->SendEntity == (func_t)MovePrediction_SendEntity);
+}
+
+/*
+ * Whether this player's client is told how they move, and so replays it: one
+ * that can make use of that, on a server that can send it.
+ */
+qbool MovePrediction_Told(gedict_t *p)
+{
+	gedict_t *info = p->move_pred;
+
+	return WeaponPrediction_ClientReady(p) && info && (info->s.v.owner == EDICT_TO_PROG(p))
 			&& (info->SendEntity == (func_t)MovePrediction_SendEntity);
 }
 

@@ -19,6 +19,7 @@
 const float HOOK_PULL_SPEED		= 800;
 const float HOOK_FIRE_RATE		= 0.192;	// the smooth hook's wait before the next throw
 const float HOOK_ATTACK_TIME	= 0.1;
+const float HOOK_TELEPORT_WAIT	= 0.25;	// no throw for this long once a teleporter has called it back
 const float HOOK_RAMP_STEPS		= 6;		// the smooth hook reaches its speed over this many commands
 const float HOOK_FAST_SPEED		= 750;		// the view model leans in from this speed
 
@@ -279,6 +280,20 @@ float Hook_PreMove(float weapon_is_hook, float now)
 	}
 
 	return finished;
+}
+
+/*
+ * A teleporter has taken the player with the hook in hand, which calls back
+ * one that is out. Returns as the one above does.
+ */
+float Hook_Teleported(float now)
+{
+	if (!(hs.flags & HOOKINFO_OUT))
+		return -1;
+
+	Hook_Release(now);
+
+	return now + HOOK_TELEPORT_WAIT;
 }
 
 // How fast the player is going, as far as the hook can tell.

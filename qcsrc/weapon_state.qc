@@ -773,6 +773,14 @@ void WeaponState_Replay(void)
 		                                      ws_predicted.client_time));
 
 		Move_Step(f);
+
+		// on the clock the command ends with, which the weapon is yet to move on to
+		if (Move_Teleported() && WeaponState_HookInHand())
+		{
+			WeaponState_HookFinished(Hook_Teleported(ws_predicted.client_time
+			                                         + input_timelength));
+		}
+
 		WeaponState_Step();
 
 		WeaponState_HookFinished(Hook_PostMove(WeaponState_HookInHand(),

@@ -819,6 +819,7 @@ typedef struct fb_entvars_s {
 #define MOVEINFO_SPLASH_MASK		0x03
 // ... and above that: the server does not move them as it does one who walks
 #define MOVEINFO_NOWALK				(1 << 5)
+#define MOVEINFO_NOTELEPORT			(1 << 6) // a teleporter does not take them as clients are told of it
 
 // a plat or a door handed to csprogs, with k_csqc_movers 1
 #define MOVER_MODEL					(1 << 0)
@@ -1300,6 +1301,7 @@ typedef struct gedict_s
 	// let mvdsv know when player has teleported, and adjust for high-ping
 	int teleported;
 	float teleport_time;
+	int client_turns; // teleporters that took them and left the turn to their client: see teleport_touch()
 // }
 
 // {

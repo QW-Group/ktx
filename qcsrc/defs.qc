@@ -30,6 +30,7 @@ const float ENT_PROJECTILE	= 2;
 const float ENT_HOOKINFO	= 3;
 const float ENT_MOVEINFO	= 4;
 const float ENT_MOVER		= 5;
+const float ENT_TELEPORT	= 6;
 
 // weapon state payload
 enumflags
@@ -83,6 +84,8 @@ const float MOVEINFO_SPLASH_SHIFT	= 3;
 const float MOVEINFO_SPLASH_MASK	= 3;
 // ... and above that: the server does not move them as it does one who walks
 const float MOVEINFO_NOWALK			= 32;
+// a teleporter does not take them as it is told of here; see teleport.qc
+const float MOVEINFO_NOTELEPORT		= 64;
 
 // a plat or a door the server has handed to us, with k_csqc_movers 1
 enumflags
@@ -269,6 +272,8 @@ var float autocvar_cl_predict_hook			= 1;
 // 0 leaves the kick of the player's own rockets and grenades, and the
 // explosion that goes with it, to the server
 var float autocvar_cl_predict_knockback		= 1;
+// 0 takes the player through a teleporter when the server's word of it arrives
+var float autocvar_cl_predict_teleport		= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces
 var float autocvar_cl_predict_debug			= 0;

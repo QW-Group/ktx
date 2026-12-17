@@ -181,6 +181,7 @@
 #define ENT_HOOKINFO					3
 #define ENT_MOVEINFO					4
 #define ENT_MOVER						5
+#define ENT_TELEPORT					6
 
 // message levels
 #define PRINT_LOW						0			// pickup messages
