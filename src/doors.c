@@ -743,6 +743,7 @@ void SP_func_door(void)
 	self->s.v.nextthink = self->s.v.ltime + 0.1;
 
 	self->antilag_data = antilag_create_world(self);
+	HandOffMover(self);
 }
 
 /*

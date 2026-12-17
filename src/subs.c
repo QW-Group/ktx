@@ -69,6 +69,160 @@ void InitTrigger(void)
 	self->model = "";
 }
 
+void SUB_CalcMoveDone(void);
+
+// Whether a mover is on its way somewhere SUB_CalcMove() has sent it.
+static qbool MoverMoving(gedict_t *mover)
+{
+	return (mover->think == (func_t) SUB_CalcMoveDone) && !VectorCompareF(mover->s.v.velocity, 0, 0, 0);
+}
+
+/*
+ * A plat or a door handed to csprogs, which moves it on the client's clock
+ * from what it is told here: where it is, where it is going, and the server
+ * time it gets there. It is told again whenever that changes.
+ */
+static qbool SendEntity_Mover(int sendflags)
+{
+	float now = g_globalvars.time;
+	float arrival = now;
+	vec3_t dest;
+	int i;
+
+	// who is sent it, the demo recorder too: see SendEntity_Projectile()
+	if ((other != world) && !iKey(other, "csqcactive"))
+	{
+		return false;
+	}
+
+	WriteByte(MSG_CSQC, ENT_MOVER);
+
+	// A first send arrives with every bit set, also those that mean nothing here.
+	sendflags &= MOVER_INITIAL;
+	WriteByte(MSG_CSQC, sendflags);
+
+	if (sendflags & MOVER_MODEL)
+	{
+		WriteShort(MSG_CSQC, self->s.v.modelindex);
+	}
+
+	if (sendflags & MOVER_MOVE)
+	{
+		VectorCopy(self->s.v.origin, dest);
+
+		/*
+		 * ltime is the mover's own clock, which stands still while something
+		 * blocks it. What is left of the move on that clock is what is left of
+		 * it from now on, as long as nothing does.
+		 */
+		if (MoverMoving(self))
+		{
+			VectorCopy(self->finaldest, dest);
+			arrival = now + (self->s.v.nextthink - self->s.v.ltime);
+		}
+
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, self->s.v.origin[i]);
+		}
+
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, dest[i]);
+		}
+
+		WriteFloat(MSG_CSQC, now);
+		WriteFloat(MSG_CSQC, arrival);
+	}
+
+	return true;
+}
+
+/*
+ * A handed-off mover has set off, turned back or arrived: its clients are
+ * told at once, and the watch on it in UpdateMoverSendNeeded() starts over.
+ * Anything else that moves this way is left alone.
+ */
+static void MoverChanged(gedict_t *mover)
+{
+	if (mover->SendEntity != (func_t) SendEntity_Mover)
+	{
+		return;
+	}
+
+	SetSendNeeded(mover, MOVER_MOVE, 0);
+	mover->mover_ltime = 0;
+	mover->mover_stalled = false;
+}
+
+/*
+ * With k_csqc_movers 1 a plat or a door is handed to csprogs, as rockets are.
+ * A client running csqc is no longer sent it as an entity, and moves it
+ * itself; any other client still is. Only where the server runs its own
+ * antilag: without that such a client is sent nothing to move its player by,
+ * and its engine's prediction has to have the mover to stand them on. It is
+ * settled as the map spawns.
+ */
+void HandOffMover(gedict_t *mover)
+{
+#ifdef CSQC_SUPPORT
+	if (!cvar("k_csqc_movers") || !IsAntilag1() || !ExtFieldCanSetSendEntity()
+			|| !HAVEEXTENSION(G_SETSENDNEEDED))
+	{
+		return;
+	}
+
+	ExtFieldSetSendEntity(mover, (func_t) SendEntity_Mover);
+#endif
+}
+
+/*
+ * Something in the way holds a mover where it is while the server's clock runs
+ * on, and a client moving it by that clock would carry it on through. The
+ * engine leaves a pusher's ltime alone while it cannot push, and gives it less
+ * than the frame when sv_maxtic cuts a long frame short, so an ltime that does
+ * not keep up with the server time says the client must be told again. Once it
+ * keeps up again it is told once more, or the client would leave it standing
+ * where it was last told it stood.
+ */
+void UpdateMoverSendNeeded(void)
+{
+	static float last_time;
+	float frame = g_globalvars.time - last_time;
+	gedict_t *mover;
+	qbool moving;
+
+	last_time = g_globalvars.time;
+
+	for (mover = world; (mover = nextent(mover));)
+	{
+		if (mover->SendEntity != (func_t) SendEntity_Mover)
+		{
+			continue;
+		}
+
+		moving = MoverMoving(mover);
+
+		if (moving && mover->mover_ltime && (mover->s.v.ltime < mover->mover_ltime))
+		{
+			SetSendNeeded(mover, MOVER_MOVE, 0);
+			mover->mover_stalled = true;
+		}
+		else if (mover->mover_stalled)
+		{
+			SetSendNeeded(mover, MOVER_MOVE, 0);
+			mover->mover_stalled = false;
+		}
+
+		/*
+		 * The frame about to run covers this much server time, and a mover
+		 * nothing holds up gets all of it. Half of it is enough to tell the two
+		 * apart, and leaves room for the rounding of float times.
+		 */
+		mover->mover_ltime = moving ? mover->s.v.ltime + frame / 2 : 0;
+	}
+}
+
 /*
  =============
  SUB_CalcMove
@@ -77,7 +231,6 @@ void InitTrigger(void)
  self.origin traveling at speed
  ===============
  */
-void SUB_CalcMoveDone(void);
 void SUB_CalcMoveEnt(gedict_t *ent, vec3_t tdest, float tspeed, void (*func)(void))
 {
 	gedict_t *stemp;
@@ -107,6 +260,7 @@ void SUB_CalcMove(vec3_t tdest, float tspeed, void (*func)(void))
 	{
 		SetVector(self->s.v.velocity, 0, 0, 0);
 		self->s.v.nextthink = self->s.v.ltime + 0.1;
+		MoverChanged(self);
 
 		return;
 	}
@@ -130,6 +284,7 @@ void SUB_CalcMove(vec3_t tdest, float tspeed, void (*func)(void))
 // scale the destdelta vector by the time spent traveling to get velocity
 	VectorScale(vdestdelta, (1 / traveltime), self->s.v.velocity);
 	//self.velocity = vdestdelta * (1/traveltime); // qcc won't take vec/float 
+	MoverChanged(self);
 }
 
 /*
@@ -142,6 +297,7 @@ void SUB_CalcMoveDone(void)
 	setorigin(self, PASSVEC3(self->finaldest));
 
 	SetVector(self->s.v.velocity, 0, 0, 0);
+	MoverChanged(self);
 	//self->s.v.nextthink = -1;
 	if (self->think1)
 	{

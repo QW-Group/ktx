@@ -229,7 +229,9 @@ static void Projectile_EmitTrail(void)
  * projectile hits; a local prediction that died on a team mate standing beside
  * you would just disappear for no reason the player can see. Clearing the low
  * bit of dimension_hit drops network entities from the trace, at the cost of
- * passing through doors and platforms.
+ * passing through the doors and platforms the server sends as entities. Those
+ * it hands to us with k_csqc_movers 1 are entities of ours, and stop the trace
+ * as they do on the server; see mover.qc.
  */
 static void Projectile_TraceWorldOnly(entity e)
 {

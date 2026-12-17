@@ -790,6 +790,7 @@ void FirstFrame(void)
 	RegisterCvarEx("k_antilag_projectile_cap_ms", "80");
 	RegisterCvarEx("k_antilag_projectile_threshold_ms", "12.987013");
 	RegisterCvarEx("k_pause_without_matchtag", "0");
+	RegisterCvarEx("k_csqc_movers", "0"); // 1: with sv_antilag 1, plats and doors are moved by csprogs; see HandOffMover()
 
 	RegisterCvar("k_random_maplist"); // select random map from k_ml_XXX variables.
 	RegisterCvar("k_random_seed"); // nonzero: the same random numbers on every map load, for repeatable bot tests
@@ -1964,6 +1965,7 @@ void StartFrame(int time)
 	TeamplayGameTick();
 
 	UpdateProjectileSendNeeded();
+	UpdateMoverSendNeeded();
 
 	WillPause();
 

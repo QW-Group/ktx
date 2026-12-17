@@ -518,6 +518,8 @@ void SUB_CalcMoveEnt(gedict_t *ent, vec3_t tdest, float tspeed, void (*func)(voi
 void SUB_UseTargets(void);
 void SetMovedir(void);
 void InitTrigger(void);
+void HandOffMover(gedict_t *mover);
+void UpdateMoverSendNeeded(void);
 extern gedict_t *activator;
 
 //
