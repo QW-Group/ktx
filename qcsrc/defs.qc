@@ -280,6 +280,8 @@ var float autocvar_cl_predict_teleport		= 1;
 // 0 shows at once what the server's word on the player moves them by; from 0.1
 // to 2 it is drawn off over a few frames, more slowly the higher
 var float autocvar_cl_predict_smoothview	= 1;
+// 0 leaves the sounds of the player's own jump and landing to the server
+var float autocvar_cl_predict_sound			= 1;
 var float autocvar_cl_predict_buffer		= 1;
 // 0 off, 1 the events worth noticing, 2 adds per-frame traces
 var float autocvar_cl_predict_debug			= 0;

@@ -16,6 +16,7 @@ weapon_table.qc
 beam.qc
 projectiles.qc
 weapon_sounds.qc
+move_sounds.qc
 mover.qc
 teleport.qc
 move.qc

@@ -20,6 +20,8 @@
  *
  * Where the server's word on the player differs from what the replay had made
  * of them, the difference is drawn off over a few frames; see smooth_frame.
+ * The player's jump, their landing and their feet going into water are heard
+ * as the replay comes to them; see Move_Footing.
  *
  * The plats and doors the server hands over to us are moved here, and of all
  * that moves the player only this replay knows of them; see mover.qc.
@@ -57,6 +59,9 @@ static float	sim_running;	// they are being moved in this replay
 static float	sim_applied;	// something has been done to them in this replay; see check_org
 static float	sim_teleported;	// the command just replayed left them in a teleporter
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
+static float	sim_last_vz;	// their speed upwards as the command before left it; see Move_Footing
+static float	sim_wet;		// ... and whether it left their feet in water, slime or lava
+static float	footing_frame;	// the newest command whose jump or landing has been heard
 
 /*
  * For a moment after a spawn the server discards a jump: it takes from the
@@ -330,6 +335,12 @@ static vector Move_Carried(vector org, entity ride, vector rode)
 	return org;
 }
 
+// What the player's feet are in, asked where the server's physics asks it.
+static float Move_Feet(void)
+{
+	return pointcontents(sim.origin + [0, 0, sim.mins_z + 1]);
+}
+
 /*
  * The replay has the player after this command. If it is the one that was
  * kept, what they differ by from where the last replay had them is set aside
@@ -449,6 +460,9 @@ void Move_ReplayBegin(float frame)
 	sim.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
 	sim_clock = clock_time;
 	sim_spawn = (clock_frame == frame) ? clock_spawn : clock_time - 1;
+	// one who stands was not falling, whatever has pushed them down since
+	sim_last_vz = (base_flags & MOVEINFO_ONGROUND) ? 0 : base_vel_z;
+	sim_wet = Move_Feet() <= CONTENT_WATER;
 	sim.movetype = MOVETYPE_WALK;
 	sim.solid = SOLID_NOT;
 	// the physics leaves out of its way the player whose number this is
@@ -523,6 +537,43 @@ static void Move_Note(float frame)
 }
 
 /*
+ * A command the server will see as it is here has moved the player. A jump
+ * from the ground, a landing from a fall and their feet going into water or
+ * coming out of it are heard the first time a replay comes to the command; a
+ * later replay may tell it otherwise, and what the server then plays is left
+ * as it is. They are made in the order the server makes them, in which a later
+ * one takes the channel from an earlier.
+ *
+ * The server holds a landing against the speed the command before left the
+ * player with, and one that is heard leaves them with none; see CheckLand. It
+ * holds what their feet are in against what that command left them in; see
+ * WaterMove.
+ */
+static void Move_Footing(float frame, float jumped)
+{
+	float feet = Move_Feet();
+	float wet = feet <= CONTENT_WATER;
+	float landed = (sim_last_vz < LAND_SPEED) && (sim.flags & FL_ONGROUND);
+
+	if (frame > footing_frame)
+	{
+		footing_frame = frame;
+
+		if (jumped)
+			MoveSound_Jump();
+
+		if (wet != sim_wet)
+			MoveSound_Water(feet);
+
+		if (landed)
+			MoveSound_Land(sim_last_vz, feet);
+	}
+
+	sim_last_vz = landed ? 0 : sim.velocity_z;
+	sim_wet = wet;
+}
+
+/*
  * The player's movement over this command, which the input_* globals hold. One
  * the server will see as it is here takes them through a teleporter it leaves
  * them in; the one still being put together may yet end somewhere else.
@@ -533,10 +584,14 @@ void Move_Step(float frame)
 
 	if (sim_running)
 	{
+		float held = sim.pmove_flags & PMF_JUMP_HELD;
+		float guarded;
+
 		sim_clock += input_timelength;
+		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
 
 		// a jump the server discards: the 270 it adds leaves them with no speed upwards
-		if (sim_clock - sim_spawn < RESPAWN_GUARD && (input_buttons & BUTTON_JUMP))
+		if (guarded && (input_buttons & BUTTON_JUMP))
 			sim.velocity_z = -270;
 
 		runstandardplayerphysics(sim);
@@ -550,6 +605,10 @@ void Move_Step(float frame)
 			sim_applied = TRUE;
 			smooth_off = '0 0 0';
 		}
+
+		// a jump the server discards makes no sound there either
+		if (frame < clientcommandframe)
+			Move_Footing(frame, !guarded && !held && (sim.pmove_flags & PMF_JUMP_HELD));
 
 		smooth_span += input_timelength;
 		Move_SmoothAt(frame);

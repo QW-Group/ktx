@@ -16,6 +16,7 @@ void CSQC_Init(float apilevel, string enginename, float engineversion)
 
 	Weapon_PrecacheAll();
 	Sound_Reset();
+	MoveSound_Init();
 	Move_Init();
 	Mover_Init();
 	Teleport_Init();
@@ -189,6 +190,10 @@ float CSQC_Event_Sound(float entnum, float channel, string soundname,
 {
 	// A teleport is shown with its sound whatever the weapon's are left to.
 	if (Teleport_ServerSound(entnum, soundname, pos))
+		return TRUE;
+
+	// So is the player's own jump or landing.
+	if (MoveSound_Server(entnum, channel, soundname, vol))
 		return TRUE;
 
 	if (!Pred_WeaponEnabled() || !autocvar_cl_predict_weaponsound)

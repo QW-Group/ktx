@@ -1,5 +1,6 @@
 /*
- * Predicted weapon sounds, and suppression of the server's echo of them.
+ * Predicted weapon sounds, and suppression of the server's echo of them. The
+ * player's own jump and landing go the same way; see move_sounds.qc.
  *
  * A predicted shot plays its sound at once, and the server's copy of it, a
  * round trip later, has to be dropped. Firing pushes a one-shot token, and the
@@ -72,6 +73,14 @@ void Sound_PlayPredictedAt(string sample, float chan, vector org)
 	pointsound(org, sample, 1, ATTN_NORM);
 }
 
+// The same for a sound the player makes themselves, which the weapon's setting
+// does not rule.
+void Sound_PlayPredictedOwn(string sample, float chan)
+{
+	Sound_PushToken(sample, chan);
+	sound(viewweapon, chan, sample, 1, ATTN_NONE);
+}
+
 /*
  * The same for a sound of one of the weapons, which the player may have left
  * to the server: cl_predict_weaponsound predicts all of them at 1, and at any
@@ -106,6 +115,18 @@ float Sound_Consume(string soundname, float channel)
 
 		tokens[i].expires = 0;
 		return TRUE;
+	}
+
+	return FALSE;
+}
+
+// Whether the server's copy of a predicted sound is still to come on this channel.
+float Sound_Awaited(float channel)
+{
+	for (float i = 0; i < tokens.length; i++)
+	{
+		if (tokens[i].expires > cltime && tokens[i].chan == channel)
+			return TRUE;
 	}
 
 	return FALSE;
