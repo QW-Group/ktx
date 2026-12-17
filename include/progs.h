@@ -810,6 +810,11 @@ typedef struct fb_entvars_s {
 // ... and above that: the server does not move them as it does one who walks
 #define MOVEINFO_NOWALK				(1 << 5)
 
+// a plat or a door handed to csprogs
+#define MOVER_MODEL					(1 << 0)
+#define MOVER_MOVE					(1 << 1) // where it is, where it is going, and when it gets there
+#define MOVER_INITIAL				(MOVER_MODEL | MOVER_MOVE)
+
 struct gedict_s;
 typedef struct antilag_s
 {
@@ -1342,6 +1347,8 @@ typedef struct gedict_s
 
 // { csqc
 	func_t SendEntity;
+	float mover_ltime;			// the least ltime a handed-off mover is due by the next frame; see UpdateMoverSendNeeded()
+	qbool mover_stalled;		// it fell behind, and is told again once it keeps up
 // }
 } gedict_t;
 

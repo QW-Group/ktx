@@ -319,6 +319,7 @@ void SP_func_plat(void)
 	}
 
 	self->antilag_data = antilag_create_world(self);
+	HandOffMover(self);
 }
 
 //============================================================================

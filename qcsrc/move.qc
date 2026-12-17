@@ -17,6 +17,9 @@
  * racer held at the start: the engine is told how they move, and the replay is
  * not. And so is every player where the server does not run its antilag, as it
  * sends nothing to move them from; see Pred_Antilag.
+ *
+ * The plats and doors the server hands over to us are moved here, and of all
+ * that moves the player only this replay knows of them; see mover.qc.
  */
 
 /*
@@ -69,6 +72,7 @@ static float	own_prev;		// ... and was on the last frame
 static vector	own_org;
 static vector	own_vel;
 static float	own_flags;
+static entity	own_ride;		// the plat or door of ours they stand on, or world; see Mover_Ridden
 static float	own_stale;		// the replay could not move them on this frame; see Move_ReplayEnd
 static vector	own_shift_prev;	// how far from the engine's player they were drawn on the last frame
 
@@ -79,6 +83,13 @@ static vector	own_shift_prev;	// how far from the engine's player they were draw
  * little behind the present; see CL_LerpMove in its cl_pred.c. The player is
  * drawn from the replay the same way. A view that started over on each command
  * would stand still for a frame each time.
+ *
+ * A player who rides a plat or a door of ours is drawn between commands on it.
+ * Each command left them where it was as that command was first replayed, and
+ * it has gone on since; drawn between those places, they would be behind it by
+ * as much as they are drawn behind the present. So what each command left them
+ * standing on is kept with where it was then, and each place is brought on by
+ * as far as it has gone since.
  */
 const float		LERP_JUMP		= 100;	// a step further than this on any axis is not drawn across
 
@@ -89,6 +100,12 @@ static vector	lerp_org2;
 static float	lerp_time0;		// when each of those ends, on that clock
 static float	lerp_time1;
 static float	lerp_time2;
+static entity	lerp_ride0;		// the plat or door of ours each left them standing on, or world,
+static entity	lerp_ride1;
+static entity	lerp_ride2;
+static vector	lerp_rode0;		// ... and where that was then
+static vector	lerp_rode1;
+static vector	lerp_rode2;
 static float	lerp_latency;	// how far behind the present the player is drawn
 static float	lerp_now;		// the player is drawn this way on this frame
 static float	lerp_prev;		// ... and was on the last frame
@@ -266,6 +283,12 @@ void Move_ReplayBegin(float frame)
 
 	setsize(sim, '-16 -16 -24', '16 16 32');
 	setorigin(sim, base_org);
+
+	// One the server has standing on a plat or a door of ours starts on it where
+	// it is here, which is not quite where the server had it.
+	if (base_flags & MOVEINFO_ONGROUND)
+		setorigin(sim, Mover_Seat(base_org, sim));
+
 	sim.velocity = base_vel;
 	sim.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
 	sim.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
@@ -382,6 +405,15 @@ float Move_ViewFraction(void)
 	return bound(0, (cltime - move_cmd_time) / move_cmd_len, 1);
 }
 
+// Where a command left the player, brought on by as far as what they stood on has gone since.
+static vector Move_Carried(vector org, entity ride, vector rode)
+{
+	if (ride.is_mover)
+		return org + ride.origin - rode;
+
+	return org;
+}
+
 /*
  * Where ezQuake would draw the player, as it draws its own: between where the
  * last three commands left them, on its clock; see lerp_frame. target is where
@@ -394,6 +426,7 @@ static vector Move_Between(float have, vector target)
 	float len = SERVER_FRAME;
 	float steps, simtime, tfrom, tto;
 	vector from, to, d;
+	entity ride = own_ride;
 
 	if (move_cmd_have && move_cmd_len > 0)
 		len = move_cmd_len;
@@ -410,6 +443,12 @@ static vector Move_Between(float have, vector target)
 		lerp_time0 = cltime;
 		lerp_time1 = lerp_time0 - len;
 		lerp_time2 = lerp_time1 - len;
+		lerp_ride0 = ride;
+		lerp_ride1 = ride;
+		lerp_ride2 = ride;
+		lerp_rode0 = ride.origin;
+		lerp_rode1 = ride.origin;
+		lerp_rode2 = ride.origin;
 		lerp_latency = len;
 		lerp_frame = move_cmd_frame;
 		newcmd = FALSE;
@@ -417,9 +456,13 @@ static vector Move_Between(float have, vector target)
 	else if (newcmd)
 	{
 		// A command the player could not be moved over is taken to have gone
-		// as the one before it did.
+		// as the one before it did, on what they stood on then.
 		if (!have)
-			target = lerp_org0 + (lerp_org0 - lerp_org1);
+		{
+			ride = lerp_ride0;
+			from = Move_Carried(lerp_org0, lerp_ride0, lerp_rode0);
+			target = from + (from - Move_Carried(lerp_org1, lerp_ride1, lerp_rode1));
+		}
 
 		/*
 		 * The clock moves on by every command since the last frame, as the
@@ -434,6 +477,12 @@ static vector Move_Between(float have, vector target)
 		lerp_time2 = lerp_time1;
 		lerp_time1 = lerp_time0;
 		lerp_time0 = lerp_time0 + len * steps;
+		lerp_ride2 = lerp_ride1;
+		lerp_ride1 = lerp_ride0;
+		lerp_ride0 = ride;
+		lerp_rode2 = lerp_rode1;
+		lerp_rode1 = lerp_rode0;
+		lerp_rode0 = ride.origin;
 		lerp_frame = move_cmd_frame;
 	}
 
@@ -456,15 +505,15 @@ static vector Move_Between(float have, vector target)
 
 	if (simtime > lerp_time1)
 	{
-		from = lerp_org1;
-		to = lerp_org0;
+		from = Move_Carried(lerp_org1, lerp_ride1, lerp_rode1);
+		to = Move_Carried(lerp_org0, lerp_ride0, lerp_rode0);
 		tfrom = lerp_time1;
 		tto = lerp_time0;
 	}
 	else
 	{
-		from = lerp_org2;
-		to = lerp_org1;
+		from = Move_Carried(lerp_org2, lerp_ride2, lerp_rode2);
+		to = Move_Carried(lerp_org1, lerp_ride1, lerp_rode1);
 		tfrom = lerp_time2;
 		tto = lerp_time1;
 	}
@@ -473,7 +522,7 @@ static vector Move_Between(float have, vector target)
 	d = to - from;
 
 	if (fabs(d_x) > LERP_JUMP || fabs(d_y) > LERP_JUMP || fabs(d_z) > LERP_JUMP)
-		return lerp_org0;
+		return Move_Carried(lerp_org0, lerp_ride0, lerp_rode0);
 
 	if (tto <= tfrom)
 		return to;
@@ -497,6 +546,7 @@ void Move_ReplayEnd(void)
 		org = sim.origin;
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
+		own_ride = Mover_Ridden(sim);
 	}
 	else if (!sim_stale || !own_prev)
 	{

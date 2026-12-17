@@ -2016,6 +2016,7 @@ void StartFrame(int time)
 	TeamplayGameTick();
 
 	UpdateProjectileSendNeeded();
+	UpdateMoverSendNeeded();
 
 	WillPause();
 

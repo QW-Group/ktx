@@ -17,6 +17,7 @@ void CSQC_Init(float apilevel, string enginename, float engineversion)
 	Weapon_PrecacheAll();
 	Sound_Reset();
 	Move_Init();
+	Mover_Init();
 	Hook_Init();
 	WeaponState_Reset();
 	Beam_Clear();
@@ -56,6 +57,10 @@ void CSQC_Ent_Update(float isnew)
 		Move_Parse(isnew);
 		break;
 
+	case ENT_MOVER:
+		Mover_Parse(isnew);
+		break;
+
 	default:
 		// Anything else means our idea of the stream has diverged from the
 		// server's, and every following byte is garbage.
@@ -70,6 +75,9 @@ void CSQC_Ent_Remove(void)
 
 	if (self.entnum == hook_own_entnum)
 		hook_own_entnum = 0;
+
+	// no longer one to stand on, for whatever still names it; see Mover_Ridden
+	self.is_mover = FALSE;
 
 	remove(self);
 }
@@ -119,6 +127,9 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 		WeaponState_Discard();
 		Move_Discard();
 	}
+
+	// The plats and doors the server hands us move on our clock; see mover.qc.
+	Mover_Frame();
 
 	Move_FrameBegin();
 	Hook_FrameBegin();

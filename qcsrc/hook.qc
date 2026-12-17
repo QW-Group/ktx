@@ -11,8 +11,9 @@
  * player's velocity at the hook. The engine's own prediction knows nothing of
  * that, so the player's movement is replayed with the pull; see move.qc.
  *
- * Only the world stops a predicted hook. One that the server lands on a
- * player, a door or a platform is put right when the server says so.
+ * The world stops a predicted hook, and so do the plats and doors the server
+ * hands to us. One that the server lands on a player is put right when the
+ * server says so.
  */
 
 // keep these in step with the server's grapple.c

@@ -26,11 +26,11 @@
  * longer, and a rocket or grenade that goes off leaves the server's entities
  * in the frame its splash is held or lands.
  *
- * Only the world stops a predicted rocket or turns a grenade run on from where
- * the server last had it, and only the world shields the player from a splash.
- * One that goes off against a door, a platform or a player on the server, or a
- * grenade that one of those knocks off its way, is put right once the server's
- * own word on it arrives.
+ * The world, and the plats and doors the server hands to us, stop a predicted
+ * rocket or turn a grenade run on from where the server last had it, and
+ * nothing else shields the player from a splash. One that goes off against a
+ * player on the server, or a grenade that one knocks off its way, is put right
+ * once the server's own word on it arrives.
  *
  * The explosion goes with the kick. The server's own reaches the player up to
  * a round trip after the kick they feel, so the explosion of a splash that
@@ -567,7 +567,8 @@ static float Knock_ClearAt(vector x, vector org, float z)
 /*
  * Whether a splash at x reaches the player at org, as CanDamage on the server
  * decides: their origin, and then the corners of half their box level with it,
- * at its top and at its bottom. Here only the world can stand in the way.
+ * at its top and at its bottom. Here only the world, and a plat or a door of
+ * ours, can stand in the way.
  */
 static float Knock_Reaches(vector x, vector org)
 {

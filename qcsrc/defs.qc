@@ -29,6 +29,7 @@ const float ENT_WEAPONINFO	= 1;
 const float ENT_PROJECTILE	= 2;
 const float ENT_HOOKINFO	= 3;
 const float ENT_MOVEINFO	= 4;
+const float ENT_MOVER		= 5;
 
 // weapon state: one byte carries the respawn generation above the weapon index
 const float WEAPONINFO_WEAPON_MASK		= 0x0f;
@@ -69,6 +70,13 @@ const float MOVEINFO_SPLASH_SHIFT	= 3;
 const float MOVEINFO_SPLASH_MASK	= 3;
 // ... and above that: the server does not move them as it does one who walks
 const float MOVEINFO_NOWALK			= 32;
+
+// a plat or a door the server has handed to us
+enumflags
+{
+	MOVER_MODEL,
+	MOVER_MOVE		// where it is, where it is going, and when it gets there
+};
 
 /*
  * Effect bits as the server sends them with a projectile. These are
@@ -126,7 +134,9 @@ const float PMF_JUMP_HELD	= 1;
 
 /*
  * A dimension_hit with the low bit cleared, which is the bit the engine gives
- * network entities. Traces from an entity carrying this see the world alone.
+ * network entities. Traces from an entity carrying this leave those out: they
+ * see the world, and the solid entities of our own, the plats and doors of
+ * mover.qc.
  */
 const float TRACE_SKIP_NETWORK	= 254;
 
