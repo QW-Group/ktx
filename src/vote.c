@@ -427,7 +427,7 @@ int get_votes_req(int fofs, qbool diff)
 		return max(0, vt_req - votes);
 	}
 
-	return max(0, vt_req - CountBots());
+	return max(0, vt_req);
 }
 
 int is_admins_vote(int fofs)
