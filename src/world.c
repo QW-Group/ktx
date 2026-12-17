@@ -1356,6 +1356,40 @@ void FixRace(void)
 	}
 }
 
+/*
+ * The antilag a map runs with is sv_antilag as it was when the map loaded, and
+ * a change of it reloads the map, as a change of rocket arena or race does.
+ * What goes with a mode is then set up once, as a map loads, and never has to
+ * change hands while one runs.
+ */
+static int antilag_mode;	// what this map runs with
+static int antilag_seen;	// sv_antilag as it was last looked at
+
+// Called as a map loads, before anything in it spawns.
+void SettleAntilag(void)
+{
+	antilag_mode = antilag_seen = (int)cvar("sv_antilag");
+}
+
+static void FixAntilag(void)
+{
+	int mode = (int)cvar("sv_antilag");
+
+	if (mode == antilag_seen)
+	{
+		return;
+	}
+
+	antilag_seen = mode;
+
+	// do that even match in progress...
+	if (mode != antilag_mode)
+	{
+		G_bprint(2, "%s: Antilag settings changed, map will be reloaded\n", redtext("WARNING"));
+		changelevel(mapname);
+	}
+}
+
 // serve k_pow and k_pow_min_players
 void FixPowerups(void)
 {
@@ -1856,6 +1890,8 @@ void StartFrame(int time)
 	FixRA(); // we may need reload map
 
 	FixRace(); // we may need reload map
+
+	FixAntilag(); // we may need reload map
 
 	FixPowerups();
 

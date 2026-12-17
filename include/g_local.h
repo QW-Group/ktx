@@ -491,6 +491,7 @@ void SUB_Null(void);
 //world.c
 void CopyToBodyQue(gedict_t *ent);
 void ClearBodyQue(void);
+void SettleAntilag(void);
 
 // client.c
 extern vec3_t VEC_ORIGIN;
