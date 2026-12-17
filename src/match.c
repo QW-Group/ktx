@@ -2142,20 +2142,52 @@ void ShowMatchSettings(void)
 	}
 }
 
+// Sides a-z, so the same participants always give the same demo name.
+static void AppendDemoNameSides(char *demoname, size_t size, char sides[MAX_CLIENTS][MAX_TEAM_NAME], int count)
+{
+	char tmp[MAX_TEAM_NAME];
+	const char *vs = "_";
+	int i, j;
+
+	// insertion sort, as QVM has no qsort()
+	for (i = 1; i < count; i++)
+	{
+		for (j = i; j > 0; j--)
+		{
+			// order as the names read: colours and case ignored, exact bytes as tie-break
+			int diff = Q_stricmp(striphigh(sides[j - 1]), striphigh(sides[j]));
+
+			if ((diff ? diff : strcmp(sides[j - 1], sides[j])) <= 0)
+			{
+				break;
+			}
+
+			memcpy(tmp, sides[j], sizeof(tmp));
+			memcpy(sides[j], sides[j - 1], sizeof(tmp));
+			memcpy(sides[j - 1], tmp, sizeof(tmp));
+		}
+	}
+
+	for (i = 0; i < count; i++)
+	{
+		strlcat(demoname, vs, size);
+		strlcat(demoname, sides[i], size);
+		vs = "_vs_";
+	}
+}
+
 // duel_dag_vs_zu-zu[dm3]
-// team_no!_vs_fom[dm3]
-// ctf_no!_vs_fom[dm3]
+// team_fom_vs_no![dm3]
+// ctf_fom_vs_no![dm3]
 // ffa_10[dm3] // where 10 is count of players
 // ra_10[dm3] // where 10 is count of players
 // unknown_10[dm3] // where 10 is count of players
-
 char* CompilateDemoName(void)
 {
 	static char demoname[60];
 	char date[128], *fmt;
-	char teams[MAX_CLIENTS][MAX_TEAM_NAME];
+	char sides[MAX_CLIENTS][MAX_TEAM_NAME];
 
-	int i;
 	int players;
 	gedict_t *p;
 	char *name, *vs;
@@ -2176,19 +2208,7 @@ char* CompilateDemoName(void)
 			strlcat(demoname, "wipeout", sizeof(demoname));
 		}
 
-		getteams(teams);
-		
-		for (vs = "_", i = 0; i < MAX_CLIENTS; i++)
-		{
-			if (strnull(teams[i]))
-			{
-				break;
-			}
-
-			strlcat(demoname, vs, sizeof(demoname));
-			strlcat(demoname, teams[i], sizeof(demoname));
-			vs = "_vs_";
-		}
+		AppendDemoNameSides(demoname, sizeof(demoname), sides, getteams(sides));
 	}
 	else if (isRACE() && !race_match_mode())
 	{
@@ -2234,7 +2254,7 @@ char* CompilateDemoName(void)
 			strlcat(demoname, "_instagib", sizeof(demoname));
 		}
 
-		for (vs = "_", p = world; (p = find_plr(p));)
+		for (players = 0, p = world; (p = find_plr(p));)
 		{
 			if (strnull(name = getname(p)))
 			{
@@ -2245,15 +2265,14 @@ char* CompilateDemoName(void)
 				continue;
 			}
 
-			strlcat(demoname, vs, sizeof(demoname));
-			strlcat(demoname, name, sizeof(demoname));
-			vs = "_vs_";
+			strlcpy(sides[players++], name, sizeof(sides[0]));
 		}
+
+		AppendDemoNameSides(demoname, sizeof(demoname), sides, players);
 	}
 	else if (isTeam() || isCTF())
 	{
-		char teams[MAX_CLIENTS][MAX_TEAM_NAME];
-		int cnt = getteams(teams);
+		int cnt = getteams(sides);
 		int clt = cvar("maxclients"); //CountPlayers();
 
 		// guess is this XonX
@@ -2293,17 +2312,7 @@ char* CompilateDemoName(void)
 			strlcat(demoname, "_race", sizeof(demoname));
 		}
 
-		for (vs = "_", i = 0; i < MAX_CLIENTS; i++)
-		{
-			if (strnull(teams[i]))
-			{
-				break;
-			}
-
-			strlcat(demoname, vs, sizeof(demoname));
-			strlcat(demoname, teams[i], sizeof(demoname));
-			vs = "_vs_";
-		}
+		AppendDemoNameSides(demoname, sizeof(demoname), sides, cnt);
 	}
 	else if (isFFA())
 	{
