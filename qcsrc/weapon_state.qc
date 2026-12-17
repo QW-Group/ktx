@@ -26,7 +26,7 @@ static float	ws_have_state;		// a snapshot has arrived
 static float	ws_state_frame;		// input frame the snapshot already accounts for
 static float	ws_stale;			// holding a snapshot from a previous life
 static float	weapon_generation;	// respawn counter, -1 until the first snapshot
-static float	respawn_guard_until;// server ignores attacks until this client_time
+static float	respawn_clock;		// client_time at the last spawn; see RESPAWN_GUARD
 static float	lg_twidth;			// lightning sound may retrigger from this client_time
 
 // The view model interpolates between two poses; this stamps the swap.
@@ -60,7 +60,8 @@ void WeaponState_Reset(void)
 	ws_have_state = FALSE;
 	ws_state_frame = 0;
 	weapon_generation = -1;
-	respawn_guard_until = 0;
+	// long past: the weapon clock starts at 0
+	respawn_clock = -1;
 	lg_twidth = 0;
 	last_sound_frame = 0;
 	last_projectile_frame = 0;
@@ -134,8 +135,7 @@ static void WeaponState_NoteGeneration(float generation)
 {
 	if (weapon_generation >= 0 && generation != weapon_generation)
 	{
-		respawn_guard_until = min(ws_server.attack_finished, ws_server.client_time)
-			+ RESPAWN_GUARD;
+		respawn_clock = min(ws_server.attack_finished, ws_server.client_time);
 		WeaponState_ResetLightning();
 	}
 
@@ -658,8 +658,14 @@ static void WeaponState_Step(void)
 	if (input_impulse)
 		ws_predicted.impulse = input_impulse;
 
-	// Just after respawning the server discards attacks and switches.
-	if (ws_predicted.client_time < respawn_guard_until)
+	/*
+	 * Just after respawning the server discards attacks and switches. The time
+	 * since the spawn is held against the guard, not the clock against the
+	 * guard's end: the server adds in double precision, and only the difference
+	 * of two clocks this close is exact in single, so only that way is a command
+	 * that ends right on the mark taken here as it is there.
+	 */
+	if (ws_predicted.client_time - respawn_clock < RESPAWN_GUARD)
 		return;
 
 	WeaponState_Think(input_buttons);
