@@ -184,7 +184,7 @@ field_t fields[] =
 	{ "heal_amount", 				FOFS(healamount),						F_FLOAT },
 	{ "health_max", 				FOFS(healmax),							F_FLOAT },
 // Colorized entities in map
-	{ "colormod" 					-1, 								F_VECTOR },
+	{ "colormod", 					-1, 								F_VECTOR },
 	{ NULL }
 };
 
