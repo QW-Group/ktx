@@ -18,6 +18,9 @@
  * not. And so is every player where the server does not run its antilag, as it
  * sends nothing to move them from; see Pred_Antilag.
  *
+ * Where the server's word on the player differs from what the replay had made
+ * of them, the difference is drawn off over a few frames; see smooth_frame.
+ *
  * The plats and doors the server hands over to us are moved here, and of all
  * that moves the player only this replay knows of them; see mover.qc.
  *
@@ -116,6 +119,35 @@ static float	lerp_now;		// the player is drawn this way on this frame
 static float	lerp_prev;		// ... and was on the last frame
 
 /*
+ * The server's word on the player can put them where the replay did not have
+ * them: another player's rocket has pushed them, or a rocket of their own went
+ * off against a player and not where it was predicted to. Each replay starts
+ * from what the server says, so all of the difference would show at once, and
+ * it is as large as the player's latency is long.
+ *
+ * Where a replay leaves the player after the newest command that has been sent
+ * is kept, and the next replay to get through that command is held against it.
+ * What they differ by is drawn off over a few frames: the player is drawn that
+ * far from where the replay has them, and less far on each frame. As much of it
+ * as a player with one server frame of latency would see is not held back, so
+ * a hit is still felt as one.
+ *
+ * cl_predict_smoothview, as in ezQuake's antilag fork, whose numbers these
+ * are: 0 draws the player where the replay has them, and from 0.1 to 2 a
+ * difference is drawn off more slowly the higher it is.
+ */
+const float		SMOOTH_MIN		= 4;	// a difference no longer than this is left as it is
+const float		SMOOTH_MAX		= 64;	// one this long is a teleport or the like; no more is held
+
+static float	smooth_frame;	// the command kept, or -1
+static vector	smooth_org;		// where the replay left the player after it
+static entity	smooth_ride;	// the plat or door of ours they stood on then, or world,
+static vector	smooth_rode;	// ... and where that was; see lerp_ride0
+static float	smooth_span;	// how long the commands replayed so far run for
+static vector	smooth_off;		// how far from where the replay has them the player is drawn
+static float	smooth_time;	// when that was last brought down
+
+/*
  * For cl_predict_debug, told of once a second: how far from where the engine
  * has the player they were drawn.
  */
@@ -147,6 +179,7 @@ void Move_Init(void)
 	view_ent = spawn();
 
 	base_have = FALSE;
+	smooth_frame = -1;
 
 	for (float i = 0; i < PRED_BACKUP; i++)
 		check_frame[i] = -1;
@@ -213,6 +246,8 @@ void Move_Parse(float isnew)
 void Move_Discard(void)
 {
 	base_have = FALSE;
+	smooth_frame = -1;
+	smooth_off = '0 0 0';
 }
 
 /*
@@ -263,6 +298,93 @@ void Move_FrameBegin(void)
 	move_view_shift = '0 0 0';
 }
 
+// Where a command left the player, brought on by as far as what they stood on has gone since.
+static vector Move_Carried(vector org, entity ride, vector rode)
+{
+	if (ride.is_mover)
+		return org + ride.origin - rode;
+
+	return org;
+}
+
+/*
+ * The replay has the player after this command. If it is the one that was
+ * kept, what they differ by from where the last replay had them is set aside
+ * to be drawn off. The newest command that has been sent is kept for the next
+ * replay; see smooth_frame.
+ */
+static void Move_SmoothAt(float frame)
+{
+	vector d;
+	float len;
+
+	if (frame == smooth_frame)
+	{
+		smooth_frame = -1;
+		d = Move_Carried(smooth_org, smooth_ride, smooth_rode) - sim.origin;
+		len = vlen(d);
+
+		if (len >= SMOOTH_MAX)
+		{
+			smooth_off = '0 0 0';
+		}
+		else if (len > SMOOTH_MIN && smooth_span > SERVER_FRAME && autocvar_cl_predict_smoothview >= 0.1)
+		{
+			smooth_off += d * (1 - SERVER_FRAME / smooth_span);
+
+			if (autocvar_cl_predict_debug)
+			{
+				print(sprintf("move: off by %g units after frame %g, %g of them to be drawn off\n",
+				              len, frame, vlen(smooth_off)));
+			}
+		}
+	}
+
+	if (frame == clientcommandframe - 1)
+	{
+		smooth_frame = frame;
+		smooth_org = sim.origin;
+		smooth_ride = Mover_Ridden(sim);
+		smooth_rode = smooth_ride.origin;
+	}
+}
+
+/*
+ * Where the player is drawn for a replay that has them here: off it by what is
+ * still to be drawn off, which is brought down the faster the more of it there
+ * is, and no further off than the world and our plats and doors let them be.
+ * One who was not drawn where a replay had them on the last frame has nothing
+ * to be drawn off from.
+ */
+static vector Move_Smoothed(vector org)
+{
+	float left = min(vlen(smooth_off), SMOOTH_MAX);
+	float dt = bound(0, cltime - smooth_time, SERVER_FRAME_MAX);
+	float rate = 1400;
+
+	smooth_time = cltime;
+
+	if (left < 8)
+		rate = 200;
+	else if (left < 16)
+		rate = 500;
+	else if (left < 32)
+		rate = 800;
+
+	left -= rate * bound(0.1, 2 - autocvar_cl_predict_smoothview, 2) * dt;
+
+	if (left <= 0 || !own_prev || autocvar_cl_predict_smoothview < 0.1)
+	{
+		smooth_off = '0 0 0';
+		return org;
+	}
+
+	tracebox(org, sim.mins, sim.maxs, org + normalize(smooth_off) * left, MOVE_NOMONSTERS, sim);
+	smooth_off = trace_endpos - org;
+
+	return trace_endpos;
+}
+
 /*
  * A replay of the commands after this one is about to start, and a player in
  * play is moved over them from the base. That has to be the state after the
@@ -277,6 +399,7 @@ void Move_ReplayBegin(float frame)
 	sim_teleported = FALSE;
 	sim_stale = FALSE;
 	move_cmd_have = FALSE;
+	smooth_span = 0;
 
 	if (!player_playable)
 		return;
@@ -308,6 +431,7 @@ void Move_ReplayBegin(float frame)
 	sim_running = TRUE;
 
 	Teleport_ReplayBegin(base_teleports);
+	Move_SmoothAt(frame);
 }
 
 // Whether the player is being moved in this replay.
@@ -389,8 +513,15 @@ void Move_Step(float frame)
 		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))
 			sim_teleported = Teleport_Take(sim);
 
+		// nothing is drawn off across a teleporter
 		if (sim_teleported)
+		{
 			sim_applied = TRUE;
+			smooth_off = '0 0 0';
+		}
+
+		smooth_span += input_timelength;
+		Move_SmoothAt(frame);
 	}
 
 	if (autocvar_cl_predict_debug)
@@ -434,15 +565,6 @@ float Move_ViewFraction(void)
 		return 1;
 
 	return bound(0, (cltime - move_cmd_time) / move_cmd_len, 1);
-}
-
-// Where a command left the player, brought on by as far as what they stood on has gone since.
-static vector Move_Carried(vector org, entity ride, vector rode)
-{
-	if (ride.is_mover)
-		return org + ride.origin - rode;
-
-	return org;
 }
 
 /*
@@ -574,7 +696,7 @@ void Move_ReplayEnd(void)
 
 	if (sim_running)
 	{
-		org = sim.origin;
+		org = Move_Smoothed(sim.origin);
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
 		own_ride = Mover_Ridden(sim);
