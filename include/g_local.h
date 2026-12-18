@@ -223,6 +223,7 @@ enum
 	G_GETEXTFIELDPTR,
 	G_SETSENDNEEDED,
 	G_RAILTRAIL,
+	G_SKIPENTITYPHYSICS,
 	G_EXTENSIONS_LAST
 };
 extern qbool haveextensiontab[G_EXTENSIONS_LAST-G_EXTENSIONS_FIRST];
@@ -328,6 +329,7 @@ void WriteEntity(int to, gedict_t *ed);
 void WriteByte(int to, int data);
 void WriteShort(int to, int data);
 void WriteLong(int to, int data);
+void WriteFloat(int to, float data);
 void WriteString(int to, char *data);
 void WriteAngle(int to, float data);
 void WriteCoord(int to, float data);
@@ -392,6 +394,7 @@ char* Enabled(float f);
 char* Allows(float f);
 char* Allowed(float f);
 char* OnOff(float f);
+char *AntilagModeString(float f);
 
 int get_scores1(void);
 int get_scores2(void);
@@ -464,12 +467,62 @@ qbool socd_movement_assisted(gedict_t *p);
 char* make_dots(char *dots, size_t dots_len, int cmd_max_len, char *cmd);
 
 //
+//	antilag.c
+//
+#define PRDFL_MIDAIR   1
+#define PRDFL_COILGUN  2
+#define PRDFL_YAWNMODE 4
+#define PRDFL_FORCEOFF 255
+
+/*
+ * CSQC stats the mod publishes. The engine reserves 0..31 for itself and hands
+ * mods 32..127; the csprogs reads the same numbers, so keep this in step with
+ * qcsrc/defs.qc.
+ *
+ * Gravity is not otherwise reachable from csqc: the client knows it, having
+ * been sent the movevars at connect, but no builtin surfaces them to QuakeC.
+ */
+#define STAT_KTX_GRAVITY 32
+
+// value type for trap_clientstat/trap_pointerstat, following FTE's etype codes
+#define KTXSTAT_FLOAT 2
+
+extern float stat_sv_gravity;
+void KTX_RegisterStats(void);
+void KTX_UpdateStats(void);
+
+extern float time_corrected;
+void UpdateProjectileSendNeeded(void);
+float antilag_current_ping_msec(gedict_t *e);
+int antilag_projectile_cap_ms(void);
+void antilag_lagmove(antilag_t *data, float goal_time);
+void antilag_lagmove_all(gedict_t *e, float goal_time);
+void antilag_lagmove_all_hitscan(gedict_t *e);
+void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e);
+void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e);
+void antilag_unmove_specific(gedict_t *ent);
+void antilag_unmove_all(void);
+qbool Prediction_ClientReady(gedict_t *p);
+qbool MovePrediction_Told(gedict_t *p);
+qbool TeleportPlain(gedict_t *player);
+float WeaponTime(float command_time);
+qbool JustSpawned(gedict_t *p);
+void antilag_reset(void);
+antilag_t *antilag_create_player(gedict_t *e);
+antilag_t *antilag_create_world(gedict_t *e);
+void antilag_delete_player(gedict_t *e);
+void antilag_delete_world(gedict_t *e);
+void antilag_log(gedict_t *e, antilag_t *antilag);
+
+//
 // subs.c
 void SUB_CalcMove(vec3_t tdest, float tspeed, void (*func)(void));
 void SUB_CalcMoveEnt(gedict_t *ent, vec3_t tdest, float tspeed, void (*func)(void));
 void SUB_UseTargets(void);
 void SetMovedir(void);
 void InitTrigger(void);
+void HandOffMover(gedict_t *mover);
+void UpdateMoverSendNeeded(void);
 extern gedict_t *activator;
 
 //
@@ -491,6 +544,8 @@ void SUB_Null(void);
 //world.c
 void CopyToBodyQue(gedict_t *ent);
 void ClearBodyQue(void);
+void SettleAntilag(void);
+qbool IsAntilag1(void);
 
 // client.c
 extern vec3_t VEC_ORIGIN;
@@ -555,6 +610,9 @@ void W_FireSpikes(float ox);
 void W_FireLightning(void);
 void LightningDamage(vec3_t p1, vec3_t p2, gedict_t *from, float damage);
 qbool W_CanSwitch(int wp, qbool warn);
+gedict_t* NextOwnSplash(gedict_t *from, gedict_t *owner);
+qbool LandDueOwnSplashes(gedict_t *player, float clock);
+void RemoveOwnSplashes(gedict_t *player);
 
 void FireBullets(float shotcount, vec3_t dir, float spread_x, float spread_y, float spread_z,
 					deathType_t deathtype);
@@ -582,9 +640,16 @@ qbool ISDEAD(gedict_t *e);
 
 qbool CanDamage(gedict_t *targ, gedict_t *inflictor);
 
+float T_DamageMultiplied(gedict_t *targ, gedict_t *attacker, float damage, qbool from_door,
+							deathType_t dtype);
+float T_OwnSplashScale(gedict_t *p);
 void T_Damage(gedict_t *targ, gedict_t *inflictor, gedict_t *attacker, float damage);
 void T_RadiusDamage(gedict_t *inflictor, gedict_t *attacker, float damage, gedict_t *ignore,
 					deathType_t dtype);
+void T_RadiusDamage_Ignore2(gedict_t *inflictor, gedict_t *attacker, float damage, gedict_t *ignore,
+		gedict_t *ignore2, deathType_t dtype);
+void T_RadiusDamageApply(gedict_t *inflictor, gedict_t *attacker, gedict_t *head, float damage,
+		deathType_t dtype);
 void T_BeamDamage(gedict_t *attacker, float damage);
 
 //items.c
@@ -606,6 +671,7 @@ void spawn_tfog(vec3_t org);
 #define	TFLAGS_SND_SRC				(1<<3)
 #define	TFLAGS_SND_DST				(1<<4)
 #define	TFLAGS_VELOCITY_ADJUST		(1<<5)
+#define	TFLAGS_CLIENT_TURNS			(1<<6)	// the player's client turns their view itself
 
 void teleport_player(gedict_t *player, vec3_t origin, vec3_t angles, int flags);
 
@@ -930,6 +996,10 @@ void StatsToFile(void);
 
 // grapple.c
 void GrappleThrow(void);
+void HookPrediction_MarkSendFlags(void);
+void HookPrediction_Cleanup(void);
+qbool GrappleRidesPlayer(gedict_t *hook);
+qbool SendEntity_Projectile(int sendflags);
 void GrappleService(void);
 void GrappleReset(gedict_t *rhook);
 void CancelHook(gedict_t *owner);

@@ -773,6 +773,66 @@ typedef struct fb_entvars_s {
 } fb_entvars_t;
 #endif
 
+#define ANTILAG_REWIND_MAXHITSCAN	 0.250
+#define ANTILAG_MAX_PREDICTION		 0.02
+#define ANTILAG_MAX_XERP			 0.02
+#define ANTILAG_NEWMIS_TIME			 0.05 // the flight the engine gives a new missile at once
+#define ANTILAG_MAXSTATES 40
+#define ANTILAG_MAXEDICTS 256
+
+/* A player's weapon state: the respawn generation is packed above the four-bit weapon index. */
+#define WEAPONINFO_WEAPON_MASK		0x0f
+#define WEAPONINFO_GENERATION_SHIFT 4
+
+#define PROJECTILE_ORIGIN			(1 << 0)
+#define PROJECTILE_MODEL			(1 << 1)
+#define PROJECTILE_ANGLES			(1 << 2)
+#define PROJECTILE_OWNER			(1 << 3)
+#define PROJECTILE_SPAWN_ORIGIN		(1 << 4)
+#define PROJECTILE_INITIAL			(PROJECTILE_ORIGIN | PROJECTILE_MODEL | PROJECTILE_ANGLES | PROJECTILE_OWNER | PROJECTILE_SPAWN_ORIGIN)
+#define PROJECTILE_HOOK				(1 << 5) // a grappling hook; a mark with nothing sent for it
+#define PROJECTILE_CLOCKS			(1 << 6) // to its owner: when it was fired on their clock, and when it explodes
+
+// the state of a player's grappling hook, as sent to that player
+#define HOOKINFO_OUT				(1 << 0) // thrown and not yet back
+#define HOOKINFO_ON					(1 << 1) // anchored, and pulling the player
+#define HOOKINFO_HIDDEN				(1 << 2) // in a player, where it is not drawn
+#define HOOKINFO_CUSTOM				(1 << 3) // k_ctf_custom_models
+#define HOOKINFO_NOPREDICT			(1 << 4) // the haste rune changes its speeds
+
+// how a player moves, as sent to that player
+#define MOVEINFO_ONGROUND			(1 << 0)
+#define MOVEINFO_JUMPHELD			(1 << 1) // the engine's jump_held: a jump has started and is still held
+#define MOVEINFO_SCALE				(1 << 2) // kick_scale follows; it is 1 when it does not
+/* How many of the player's own splashes are pending rides above the flags. */
+#define MOVEINFO_SPLASH_SHIFT		3
+#define MOVEINFO_SPLASH_MASK		0x03
+// ... and above that: the server does not move them as it does one who walks
+#define MOVEINFO_NOWALK				(1 << 5)
+#define MOVEINFO_NOTELEPORT			(1 << 6) // a teleporter does not take them as clients are told of it
+
+// a plat or a door handed to csprogs
+#define MOVER_MODEL					(1 << 0)
+#define MOVER_MOVE					(1 << 1) // where it is, where it is going, and when it gets there
+#define MOVER_INITIAL				(MOVER_MODEL | MOVER_MOVE)
+
+struct gedict_s;
+typedef struct antilag_s
+{
+	vec3_t rewind_origin[ANTILAG_MAXSTATES];
+	int rewind_platform_edict[ANTILAG_MAXSTATES];
+	float rewind_time[ANTILAG_MAXSTATES];
+	int rewind_seek;
+
+	vec3_t held_origin;
+	vec3_t held_velocity;
+
+	struct gedict_s *owner;
+
+	struct antilag_s *prev;
+	struct antilag_s *next;
+} antilag_t;
+
 //typedef (void(*)(gedict_t *)) one_edict_func;
 typedef struct gedict_s
 {
@@ -1041,6 +1101,7 @@ typedef struct gedict_s
 	float hook_damage_time;					// manage dps dealt to hooked enemies
 	float hook_cancel_time;					// delay cancel on throw with smooth hook
 	float hook_reset_time;					// marker for grapple reset (decoupled from `attack_finished`)
+	float hook_throw_time;					// the player's weapon clock when the hook left; where from is in its pos2
 	float hook_pullspeed;					// accelerate grapple velocity
 	float hook_pullspeed_accel;				// number by which to increment velocity
 	char *last_rune;					// name of last rune we send to client
@@ -1055,6 +1116,7 @@ typedef struct gedict_s
 	int i_agmr; 							// Instagib AirGib Master rune
 
 	qbool was_jump;
+	qbool jump_button;						// the command's own button2, which PlayerJump clears as a jump starts
 
 // { wreg
 	qbool wreg_attack;						// client simulate +attack via "cmd wreg" feature
@@ -1227,6 +1289,7 @@ typedef struct gedict_s
 	// let mvdsv know when player has teleported, and adjust for high-ping
 	int teleported;
 	float teleport_time;
+	int client_turns; // teleporters that took them and left the turn to their client: see teleport_touch()
 // }
 
 // {
@@ -1236,6 +1299,25 @@ typedef struct gedict_s
 
 // {
 	qbool spawn_effect_queued;
+// }
+
+// { antilag
+	struct antilag_s *antilag_data;
+	int weapon_index;
+	float client_time;
+	float client_spawn_time;	// client_time when the player was last spawned
+	float client_lastupdated;
+	float client_nextthink;
+	func_t client_think;
+	float client_thinkindex;
+	float client_ping;
+	float client_predflags;
+	struct gedict_s *weapon_pred;
+	struct gedict_s *hook_pred;
+	struct gedict_s *move_pred;
+	int weapon_generation;
+	float fire_clock;			// a projectile's owner's client_time when it was fired
+	float splash_due;			// the owner's client_time an own splash waits for; see OwnSplashLand()
 // }
 
 // { hiprot fields
@@ -1267,6 +1349,8 @@ typedef struct gedict_s
 
 // { csqc
 	func_t SendEntity;
+	float mover_ltime;			// the least ltime a handed-off mover is due by the next frame; see UpdateMoverSendNeeded()
+	qbool mover_stalled;		// it fell behind, and is told again once it keeps up
 // }
 } gedict_t;
 

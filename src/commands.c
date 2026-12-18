@@ -355,7 +355,7 @@ const char CD_NODESC[] = "no desc";
 #define CD_SPAWNICIDE			"toggle spawnicide"
 #define CD_POWERUPS			"quad, \230\230\230, ring & suit"
 #define CD_PUPICKUP			"change powerups pickup policy"
-#define CD_ANTILAG			"toggle antilag"
+#define CD_ANTILAG			"switch antilag mode"
 #define CD_DISCHARGE		"underwater discharges"
 #define CD_DM				"show deathmatch mode"
 #define CD_DMM1				"set deathmatch mode 1"
@@ -5014,7 +5014,7 @@ void kfjump(void)
 		return;
 	}
 
-	if (g_globalvars.time < self->attack_finished)
+	if (WeaponTime(self->client_time) < self->attack_finished)
 	{
 		return; // sanity
 	}
@@ -5039,7 +5039,7 @@ void krjump(void)
 		return;
 	}
 
-	if (g_globalvars.time < self->attack_finished)
+	if (WeaponTime(self->client_time) < self->attack_finished)
 	{
 		return; // sanity
 	}

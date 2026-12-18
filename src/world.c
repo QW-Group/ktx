@@ -209,6 +209,8 @@ void SP_worldspawn(void)
 		trap_cvar_set("sv_gravity", "800");
 	}
 
+	KTX_RegisterStats();
+
 // the area based ambient sounds MUST be the first precache_sounds
 
 // player precaches     
@@ -785,6 +787,8 @@ void FirstFrame(void)
 	RegisterCvar("_k_nospecs");  // internal usage, will reject spectators connection
 
 	RegisterCvar("k_noitems");
+	RegisterCvarEx("k_antilag_projectile_cap_ms", "80");
+	RegisterCvarEx("k_antilag_projectile_threshold_ms", "12.987013");
 	RegisterCvarEx("k_pause_without_matchtag", "0");
 
 	RegisterCvar("k_random_maplist"); // select random map from k_ml_XXX variables.
@@ -1356,6 +1360,54 @@ void FixRace(void)
 	}
 }
 
+/*
+ * The antilag a map runs with is sv_antilag as it was when the map loaded, and
+ * a change of it reloads the map, as a change of rocket arena or race does.
+ * What goes with a mode is then set up once, as a map loads, and never has to
+ * change hands while one runs.
+ */
+static int antilag_mode;	// what this map runs with
+static int antilag_seen;	// sv_antilag as it was last looked at
+
+// Called as a map loads, before anything in it spawns.
+void SettleAntilag(void)
+{
+	antilag_mode = antilag_seen = (int)cvar("sv_antilag");
+
+#ifndef CSQC_SUPPORT
+	// FixRules() turns KTX's own antilag into the engine's in this build
+	if (antilag_mode == 1)
+	{
+		antilag_mode = 2;
+	}
+#endif
+}
+
+// Whether this map runs with KTX's own antilag.
+qbool IsAntilag1(void)
+{
+	return antilag_mode == 1;
+}
+
+static void FixAntilag(void)
+{
+	int mode = (int)cvar("sv_antilag");
+
+	if (mode == antilag_seen)
+	{
+		return;
+	}
+
+	antilag_seen = mode;
+
+	// do that even match in progress...
+	if (mode != antilag_mode)
+	{
+		G_bprint(2, "%s: Antilag settings changed, map will be reloaded\n", redtext("WARNING"));
+		changelevel(mapname);
+	}
+}
+
 // serve k_pow and k_pow_min_players
 void FixPowerups(void)
 {
@@ -1570,6 +1622,16 @@ void FixRules(void)
 	coop = cvar("coop");
 
 	FixYawnMode(); // yawn mode
+
+#ifndef CSQC_SUPPORT
+	// KTX's own antilag advances a new projectile by the shooter's latency,
+	// which needs the csprogs to predict it on the client. This build has none,
+	// so fall back to the engine's antilag.
+	if (cvar("sv_antilag") == 1)
+	{
+		cvar_fset("sv_antilag", 2);
+	}
+#endif
 
 	k_maxspeed = cvar("sv_maxspeed");
 
@@ -1829,11 +1891,48 @@ void check_fcheck(void);
 void CheckTeamStatus(void);
 void SendSpecInfo(void);
 void DoMVDAutoTrack(void);
+void antilag_updateworld(void);
 
 void FixNoSpecs(void);
 
+/*
+ * Values published to a predicting client as CSQC stats, on a map that runs
+ * with KTX's own antilag. On any other they stay at zero, and a stat that is
+ * zero is not sent.
+ *
+ * The engine resolves the pointer once and then reads through it every frame
+ * while building each client's stats, so this has to be a global that outlives
+ * registration and is kept current. Registration is dropped whenever the progs
+ * are loaded, so it happens per map, from worldspawn.
+ */
+float stat_sv_gravity;
+
+void KTX_RegisterStats(void)
+{
+	if (!HAVEEXTENSION(G_POINTERSTAT))
+	{
+		return;
+	}
+
+	KTX_UpdateStats();
+
+	trap_pointerstat(STAT_KTX_GRAVITY, KTXSTAT_FLOAT, &stat_sv_gravity);
+}
+
+void KTX_UpdateStats(void)
+{
+	if (!HAVEEXTENSION(G_POINTERSTAT))
+	{
+		return;
+	}
+
+	stat_sv_gravity = IsAntilag1() ? cvar("sv_gravity") : 0;
+}
+
 void StartFrame(int time)
 {
+	KTX_UpdateStats();
+
 	framecount++;
 
 	if (framecount == 1)
@@ -1856,6 +1955,8 @@ void StartFrame(int time)
 	FixRA(); // we may need reload map
 
 	FixRace(); // we may need reload map
+
+	FixAntilag(); // we may need reload map
 
 	FixPowerups();
 
@@ -1914,7 +2015,13 @@ void StartFrame(int time)
 
 	TeamplayGameTick();
 
+	UpdateProjectileSendNeeded();
+	UpdateMoverSendNeeded();
+
 	WillPause();
+
+	time_corrected = g_globalvars.time;
+	antilag_updateworld();
 }
 
 // Check the same spawnflags as items only visible in DM for monsters as well.

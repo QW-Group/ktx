@@ -174,6 +174,14 @@
 #define MSG_ONE							1			// reliable to one (msg_entity)
 #define MSG_ALL							2			// reliable to all
 #define MSG_INIT						3			// write to the init string
+#define MSG_CSQC						5	// for csqc
+
+#define ENT_WEAPONINFO					1
+#define ENT_PROJECTILE					2
+#define ENT_HOOKINFO					3
+#define ENT_MOVEINFO					4
+#define ENT_MOVER						5
+#define ENT_TELEPORT					6
 
 // message levels
 #define PRINT_LOW						0			// pickup messages
