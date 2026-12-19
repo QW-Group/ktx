@@ -810,8 +810,9 @@ typedef struct fb_entvars_s {
 // ... and above that: the server does not move them as it does one who walks
 #define MOVEINFO_NOWALK				(1 << 5)
 #define MOVEINFO_NOTELEPORT			(1 << 6) // a teleporter does not take them as clients are told of it
+#define MOVEINFO_RIDE				(1 << 7) // they stand on a mover handed to csprogs; its number and where it is follow
 
-// a plat or a door handed to csprogs
+// a plat, a door or a train handed to csprogs
 #define MOVER_MODEL					(1 << 0)
 #define MOVER_MOVE					(1 << 1) // where it is, where it is going, and when it gets there
 #define MOVER_INITIAL				(MOVER_MODEL | MOVER_MOVE)

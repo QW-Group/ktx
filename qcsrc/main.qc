@@ -141,7 +141,8 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 		Move_Discard();
 	}
 
-	// The plats and doors the server hands us move on our clock; see mover.qc.
+	// The plats, doors and trains the server hands us move on our clock;
+	// see mover.qc.
 	Mover_Frame();
 
 	Move_FrameBegin();

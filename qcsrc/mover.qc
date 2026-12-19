@@ -1,12 +1,13 @@
 /*
- * Plats and doors, moved on the client's clock.
+ * Plats, doors and trains, moved on the client's clock.
  *
  * The server does not send them to us as entities. It says where one is,
  * where it is going and the server time it gets there, and says it again
  * whenever that changes: when it sets off, turns back or arrives, and while
  * something holds it up. In between it goes in a straight line at an even
- * speed, which is all a plat or a door does, so it can be put where it is at
- * any server time instead of where the last packet had it.
+ * speed, which is all a plat or a door does, and all a train does between two
+ * of its corners, so it can be put where it is at any server time instead of
+ * where the last packet had it.
  *
  * Each is an entity of ours with its brush model of the map, solid as it is on
  * the server. The player's movement stands on it and is stopped by it in the
@@ -23,7 +24,7 @@
  * server sends among them (TRACE_SKIP_NETWORK): these are ours.
  */
 
-.float	is_mover;		// a plat or a door the server handed to us
+.float	is_mover;		// a plat, a door or a train the server handed to us
 .vector	mover_from;		// where it is at mover_t0, and before
 .vector	mover_to;		// where it is at mover_t1, and after
 .float	mover_t0;		// server times
@@ -81,8 +82,8 @@ void Mover_Init(void)
 // Where a mover is at server time t.
 vector Mover_OriginAt(entity e, float t)
 {
-	// A state can arrive stamped a little ahead of `time`; see s_time in
-	// projectiles.qc. Until then the mover is where the state starts.
+	// The clock is taken evenly, so it can be a little short of the time a
+	// state that has just arrived starts at. Until then the mover is there.
 	if (t <= e.mover_t0)
 		return e.mover_from;
 	if (t >= e.mover_t1)
@@ -126,31 +127,59 @@ void Mover_Parse(float isnew)
 	setorigin(self, Mover_OriginAt(self, mover_clock_have ? mover_now : time));
 }
 
+// The mover of ours that has this entity number, or world for 0 or none.
+static entity Mover_Numbered(float num)
+{
+	entity e;
+
+	if (!num)
+		return world;
+
+	for (e = world; (e = findfloat(e, is_mover, TRUE)); )
+	{
+		if (e.entnum == num)
+			return e;
+	}
+
+	return world;
+}
+
 /*
  * Where the replay starts a player from, whom the server has standing at org.
  *
- * The server had them on a plat or a door where it had that as it sent the
- * packet. Here it is where the clock has it on this frame: up to a packet's
- * worth of its way further on, and a little more or less as the clock is
- * taken evenly. Started from where the server had them, the player would be a
- * little inside one that rises, where the physics holds them fast, or a
- * little above one that sinks, where it has them fall. So they are set down
- * on it where it is here, and the replay moves them over the commands the
- * server has not run with it there, as the engine would with one the server
- * sent.
+ * The server says which mover of ours it had them on, ride, and where it had
+ * that as it sent the packet, rode. Here it is where the clock has it on this
+ * frame: up to a packet's worth of its way further on, and a little more or
+ * less as the clock is taken evenly. Started from where the server had them,
+ * the player would be a little inside one that rises, where the physics holds
+ * them fast, or a little above one that sinks, where it has them fall; and a
+ * rider would trail a train by a packet's worth of its way, more or less with
+ * each packet. So they are brought on by as far as it has gone since, sideways
+ * as well as up or down, and then set down on it, closer than the eighths of a
+ * unit the server's coords come in. The replay moves them over the commands
+ * the server has not run with it there, as the engine would with one the
+ * server sent.
  *
- * Only onto one of ours that is the first thing under them, within
- * MOVER_SEAT_REACH up or down; the caller asks for a player the server has on
- * the ground.
+ * Where that would carry them into something, the server leaves them behind,
+ * and they start where it had them. They are set down only onto one of ours
+ * that is the first thing under them, within MOVER_SEAT_REACH up or down; the
+ * caller asks for a player the server has on the ground.
  */
 const float MOVER_SEAT_REACH	= 16;
 
-vector Mover_Seat(vector org, entity pass)
+vector Mover_Seat(vector org, float ride, vector rode, entity pass)
 {
 	vector pmins = '-16 -16 -24', pmaxs = '16 16 32';
+	vector at = org;
 	vector lo, hi;
 	entity e;
 	float up;
+
+	// brought on by as far as the one they stood on has gone since
+	e = Mover_Numbered(ride);
+
+	if (e != world)
+		at = org + e.origin - rode;
 
 	// one near enough to be stood on, before anything is traced
 	for (e = world; (e = findfloat(e, is_mover, TRUE)); )
@@ -158,42 +187,63 @@ vector Mover_Seat(vector org, entity pass)
 		lo = e.origin + e.mins;
 		hi = e.origin + e.maxs;
 
-		if (org_x + 16 < lo_x || org_x - 16 > hi_x || org_y + 16 < lo_y || org_y - 16 > hi_y)
+		if (at_x + 16 < lo_x || at_x - 16 > hi_x || at_y + 16 < lo_y || at_y - 16 > hi_y)
 			continue;
 
-		if (org_z + 32 + MOVER_SEAT_REACH < lo_z || org_z - 24 - MOVER_SEAT_REACH > hi_z)
+		if (at_z + 32 + MOVER_SEAT_REACH < lo_z || at_z - 24 - MOVER_SEAT_REACH > hi_z)
 			continue;
 
 		break;
 	}
 
 	if (e == world)
-		return org;
+		return at;
 
 	// Let down onto it from above. From less high where there is no room, as
 	// under a low ceiling; that reaches less far into one that rises.
 	for (up = MOVER_SEAT_REACH; up >= 2; up = up * 0.5)
 	{
-		tracebox(org + [0, 0, up], pmins, pmaxs, org - [0, 0, MOVER_SEAT_REACH], MOVE_NOMONSTERS, pass);
+		tracebox(at + [0, 0, up], pmins, pmaxs, at - [0, 0, MOVER_SEAT_REACH], MOVE_NOMONSTERS, pass);
 
 		if (!trace_startsolid)
 			break;
 	}
 
-	if (trace_startsolid || trace_fraction == 1 || !trace_ent.is_mover)
+	// carried into something, where the server leaves them behind
+	if (trace_startsolid)
 		return org;
+
+	if (trace_fraction == 1 || !trace_ent.is_mover)
+	{
+		// Stopped above where they were carried to, on a step or a ledge in the
+		// way. A unit above is still level: org comes in eighths, and a trace
+		// stops 1/32 short.
+		if (trace_endpos_z > at_z + 1)
+			return org;
+
+		return at;
+	}
 
 	return trace_endpos;
 }
 
 /*
- * The plat or door of ours that e stands on, as the engine's player physics
- * left it, or world. The physics says only that they are on the ground, so
- * what is under them is found as it finds it: the first thing within a unit
- * below.
+ * The plat, door or train of ours that e stands on, as the engine's player
+ * physics left it, or world. The physics says only that they are on the
+ * ground, so what is under them is found as it finds it: the first thing
+ * within a unit below.
+ *
+ * Two can be under them at once, as the halves of a door that meet under them,
+ * and which of those the trace meets first goes by the order the engine holds
+ * them in, not by the server's. The server carries them with the one it has
+ * them on, ride, so that is the one they stand on whenever it is under them as
+ * well.
  */
-entity Mover_Ridden(entity e)
+entity Mover_Ridden(entity e, float ride)
 {
+	vector plo, phi, lo, hi;
+	entity traced, held;
+
 	if (!mover_any || !(e.flags & FL_ONGROUND))
 		return world;
 
@@ -202,7 +252,25 @@ entity Mover_Ridden(entity e)
 	if (trace_startsolid || trace_fraction == 1 || !trace_ent.is_mover)
 		return world;
 
-	return trace_ent;
+	traced = trace_ent;
+	held = Mover_Numbered(ride);
+
+	if (held == world || held == traced)
+		return traced;
+
+	// the one the server has them on, where it is under them as well
+	plo = e.origin + e.mins;
+	phi = e.origin + e.maxs;
+	lo = held.origin + held.mins;
+	hi = held.origin + held.maxs;
+
+	if (phi_x < lo_x || plo_x > hi_x || phi_y < lo_y || plo_y > hi_y)
+		return traced;
+
+	if (fabs(hi_z - plo_z) > 2)
+		return traced;
+
+	return held;
 }
 
 /*

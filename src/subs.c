@@ -78,13 +78,26 @@ static qbool MoverMoving(gedict_t *mover)
 }
 
 /*
- * A plat or a door handed to csprogs, which moves it on the client's clock
- * from what it is told here: where it is, where it is going, and the server
- * time it gets there. It is told again whenever that changes.
+ * The server time of the frame the movers were last moved in, or are about to
+ * be: their origin and ltime are as of it.
+ */
+static float mover_frame_time;
+
+/*
+ * A plat, a door or a train handed to csprogs, which moves it on the client's
+ * clock from what it is told here: where it is, where it is going, and the
+ * server time it gets there. It is told again whenever that changes.
  */
 static qbool SendEntity_Mover(int sendflags)
 {
-	float now = g_globalvars.time;
+	/*
+	 * The origin and ltime are as of the last physics frame, and a mover is
+	 * often sent later than that: when the client's packet comes in between
+	 * frames, or when the engine sends again what it takes for lost. Stamped
+	 * with the time of sending, it would be put behind where it is, by a
+	 * different amount each time.
+	 */
+	float now = mover_frame_time;
 	float arrival = now;
 	vec3_t dest;
 	int i;
@@ -138,14 +151,21 @@ static qbool SendEntity_Mover(int sendflags)
 	return true;
 }
 
+// Whether a mover has been handed to csprogs; see HandOffMover().
+qbool MoverHandedOff(gedict_t *mover)
+{
+	return mover->SendEntity == (func_t) SendEntity_Mover;
+}
+
 /*
- * A handed-off mover has set off, turned back or arrived: its clients are
+ * A handed-off mover has set off, turned back or arrived, or been put
+ * somewhere without a move, as a train is on its first corner: its clients are
  * told at once, and the watch on it in UpdateMoverSendNeeded() starts over.
  * Anything else that moves this way is left alone.
  */
-static void MoverChanged(gedict_t *mover)
+void MoverChanged(gedict_t *mover)
 {
-	if (mover->SendEntity != (func_t) SendEntity_Mover)
+	if (!MoverHandedOff(mover))
 	{
 		return;
 	}
@@ -156,11 +176,11 @@ static void MoverChanged(gedict_t *mover)
 }
 
 /*
- * On a map that runs with KTX's own antilag a plat or a door is handed to
- * csprogs, as rockets are. A client running csqc is no longer sent it as an
- * entity, and moves it itself; any other client still is. Without that antilag
- * such a client is sent nothing to move its player by, and its engine's
- * prediction has to have the mover to stand them on.
+ * On a map that runs with KTX's own antilag a plat, a door or a train is
+ * handed to csprogs, as rockets are. A client running csqc is no longer sent
+ * it as an entity, and moves it itself; any other client still is. Without
+ * that antilag such a client is sent nothing to move its player by, and its
+ * engine's prediction has to have the mover to stand them on.
  */
 void HandOffMover(gedict_t *mover)
 {
@@ -183,16 +203,15 @@ void HandOffMover(gedict_t *mover)
  */
 void UpdateMoverSendNeeded(void)
 {
-	static float last_time;
-	float frame = g_globalvars.time - last_time;
+	float frame = g_globalvars.time - mover_frame_time;
 	gedict_t *mover;
 	qbool moving;
 
-	last_time = g_globalvars.time;
+	mover_frame_time = g_globalvars.time;
 
 	for (mover = world; (mover = nextent(mover));)
 	{
-		if (mover->SendEntity != (func_t) SendEntity_Mover)
+		if (!MoverHandedOff(mover))
 		{
 			continue;
 		}
@@ -290,10 +309,19 @@ void SUB_CalcMove(vec3_t tdest, float tspeed, void (*func)(void))
  */
 void SUB_CalcMoveDone(void)
 {
+	/*
+	 * Only a mover that was on its way has anything new for its clients. One
+	 * held where it is comes through here again and again; see train_wait().
+	 */
+	qbool arrived = MoverMoving(self);
+
 	setorigin(self, PASSVEC3(self->finaldest));
 
 	SetVector(self->s.v.velocity, 0, 0, 0);
-	MoverChanged(self);
+	if (arrived)
+	{
+		MoverChanged(self);
+	}
 	//self->s.v.nextthink = -1;
 	if (self->think1)
 	{

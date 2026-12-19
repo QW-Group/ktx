@@ -23,8 +23,8 @@
  * The player's jump, their landing and their feet going into water are heard
  * as the replay comes to them; see Move_Footing.
  *
- * The plats and doors the server hands over to us are moved here, and of all
- * that moves the player only this replay knows of them; see mover.qc.
+ * The plats, doors and trains the server hands over to us are moved here, and
+ * of all that moves the player only this replay knows of them; see mover.qc.
  *
  * A command that leaves the player in a teleporter puts them at its exit; see
  * teleport.qc.
@@ -39,6 +39,8 @@ static float	base_frame;
 static float	base_flags;			// MOVEINFO_*
 static vector	base_org;
 static vector	base_vel;
+static float	base_ride;			// the number of the mover of ours they stood on, or 0,
+static vector	base_rode;			// ... and where it was then
 static float	base_kick_scale;	// what the server scales the player's knockback by
 static float	base_teleports;		// how many teleporters have taken them; see teleport.qc
 
@@ -99,7 +101,7 @@ static float	own_prev;		// ... and was on the last frame
 static vector	own_org;
 static vector	own_vel;
 static float	own_flags;
-static entity	own_ride;		// the plat or door of ours they stand on, or world; see Mover_Ridden
+static entity	own_ride;		// the plat, door or train of ours they stand on, or world; see Mover_Ridden
 static float	own_stale;		// the replay could not move them on this frame; see Move_ReplayEnd
 static vector	own_shift_prev;	// how far from the engine's player they were drawn on the last frame
 
@@ -111,12 +113,12 @@ static vector	own_shift_prev;	// how far from the engine's player they were draw
  * drawn from the replay the same way. A view that started over on each command
  * would stand still for a frame each time.
  *
- * A player who rides a plat or a door of ours is drawn between commands on it.
- * Each command left them where it was as that command was first replayed, and
- * it has gone on since; drawn between those places, they would be behind it by
- * as much as they are drawn behind the present. So what each command left them
- * standing on is kept with where it was then, and each place is brought on by
- * as far as it has gone since.
+ * A player who rides a plat, a door or a train of ours is drawn between
+ * commands on it. Each command left them where it was as that command was
+ * first replayed, and it has gone on since; drawn between those places, they
+ * would be behind it by as much as they are drawn behind the present. So what
+ * each command left them standing on is kept with where it was then, and each
+ * place is brought on by as far as it has gone since.
  */
 const float		LERP_JUMP		= 100;	// a step further than this on any axis is not drawn across
 
@@ -127,7 +129,7 @@ static vector	lerp_org2;
 static float	lerp_time0;		// when each of those ends, on that clock
 static float	lerp_time1;
 static float	lerp_time2;
-static entity	lerp_ride0;		// the plat or door of ours each left them standing on, or world,
+static entity	lerp_ride0;		// the plat, door or train of ours each left them standing on, or world,
 static entity	lerp_ride1;
 static entity	lerp_ride2;
 static vector	lerp_rode0;		// ... and where that was then
@@ -160,7 +162,7 @@ const float		SMOOTH_MAX		= 64;	// one this long is a teleport or the like; no mo
 
 static float	smooth_frame;	// the command kept, or -1
 static vector	smooth_org;		// where the replay left the player after it
-static entity	smooth_ride;	// the plat or door of ours they stood on then, or world,
+static entity	smooth_ride;	// the plat, door or train of ours they stood on then, or world,
 static vector	smooth_rode;	// ... and where that was; see lerp_ride0
 static float	smooth_span;	// how long the commands replayed so far run for
 static vector	smooth_off;		// how far from where the replay has them the player is drawn
@@ -234,7 +236,14 @@ void Move_Parse(float isnew)
 	base_teleports = readbyte();
 	base_org = Read_Coords();
 	base_vel = Read_Coords();
+	base_ride = 0;
 	base_kick_scale = 1;
+
+	if (base_flags & MOVEINFO_RIDE)
+	{
+		base_ride = readshort();
+		base_rode = Read_Coords();
+	}
 
 	if (base_flags & MOVEINFO_SCALE)
 		base_kick_scale = readfloat();
@@ -378,7 +387,7 @@ static void Move_SmoothAt(float frame)
 	{
 		smooth_frame = frame;
 		smooth_org = sim.origin;
-		smooth_ride = Mover_Ridden(sim);
+		smooth_ride = Mover_Ridden(sim, base_ride);
 		smooth_rode = smooth_ride.origin;
 	}
 }
@@ -386,9 +395,9 @@ static void Move_SmoothAt(float frame)
 /*
  * Where the player is drawn for a replay that has them here: off it by what is
  * still to be drawn off, which is brought down the faster the more of it there
- * is, and no further off than the world and our plats and doors let them be.
- * One who was not drawn where a replay had them on the last frame has nothing
- * to be drawn off from.
+ * is, and no further off than the world and our plats, doors and trains let
+ * them be. One who was not drawn where a replay had them on the last frame has
+ * nothing to be drawn off from.
  */
 static vector Move_Smoothed(vector org)
 {
@@ -450,10 +459,11 @@ void Move_ReplayBegin(float frame)
 	setsize(sim, '-16 -16 -24', '16 16 32');
 	setorigin(sim, base_org);
 
-	// One the server has standing on a plat or a door of ours starts on it where
-	// it is here, which is not quite where the server had it.
+	// One the server has standing on a plat, a door or a train of ours is
+	// carried on with it to where it is here, which is not quite where the
+	// server had it.
 	if (base_flags & MOVEINFO_ONGROUND)
-		setorigin(sim, Mover_Seat(base_org, sim));
+		setorigin(sim, Mover_Seat(base_org, base_ride, base_rode, sim));
 
 	sim.velocity = base_vel;
 	sim.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
@@ -789,7 +799,7 @@ void Move_ReplayEnd(void)
 		org = Move_Smoothed(sim.origin);
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
-		own_ride = Mover_Ridden(sim);
+		own_ride = Mover_Ridden(sim, base_ride);
 		Teleport_ReplayEnd();
 	}
 	else if (!sim_stale || !own_prev)

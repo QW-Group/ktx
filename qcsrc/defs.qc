@@ -73,8 +73,10 @@ const float MOVEINFO_SPLASH_MASK	= 3;
 const float MOVEINFO_NOWALK			= 32;
 // a teleporter does not take them as it is told of here; see teleport.qc
 const float MOVEINFO_NOTELEPORT		= 64;
+// they stand on a mover handed to us; its number and where it was follow
+const float MOVEINFO_RIDE			= 128;
 
-// a plat or a door the server has handed to us
+// a plat, a door or a train the server has handed to us
 enumflags
 {
 	MOVER_MODEL,
@@ -139,8 +141,8 @@ const float PMF_JUMP_HELD	= 1;
 /*
  * A dimension_hit with the low bit cleared, which is the bit the engine gives
  * network entities. Traces from an entity carrying this leave those out: they
- * see the world, and the solid entities of our own, the plats and doors of
- * mover.qc.
+ * see the world, and the solid entities of our own, the plats, doors and
+ * trains of mover.qc.
  */
 const float TRACE_SKIP_NETWORK	= 254;
 
