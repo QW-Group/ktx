@@ -209,8 +209,8 @@ static void Projectile_EmitTrail(void)
  * QuakeWorld marks every packet entity solid on the client, so an unrestricted
  * trace also stops on players and items, and only the server decides what a
  * projectile hits. Clearing the low bit of dimension_hit drops network
- * entities from the trace. The plats and doors the server hands to us are
- * entities of ours, and stop it as they do on the server; see mover.qc.
+ * entities from the trace. The plats, doors and trains the server hands to us
+ * are entities of ours, and stop it as they do on the server; see mover.qc.
  */
 static void Projectile_TraceSkipNetwork(entity e)
 {

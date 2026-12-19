@@ -1759,6 +1759,7 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	gedict_t *owner = PROG_TO_EDICT(self->s.v.owner);
 	gedict_t *splashes[MOVEINFO_SPLASH_MASK];
 	gedict_t *splash;
+	gedict_t *ride;
 	float kick_scale;
 	int splash_count = 0;
 	int flags = 0;
@@ -1772,6 +1773,18 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	if ((int)owner->s.v.flags & FL_ONGROUND)
 	{
 		flags |= MOVEINFO_ONGROUND;
+	}
+
+	/*
+	 * The mover they stand on, if csprogs moves it. The client draws it a
+	 * little further on than the server had it when this was sent, and brings
+	 * the player on by the same distance: both origins are read here at the
+	 * same moment, so they belong together.
+	 */
+	ride = PROG_TO_EDICT(owner->s.v.groundentity);
+	if ((flags & MOVEINFO_ONGROUND) && MoverHandedOff(ride))
+	{
+		flags |= MOVEINFO_RIDE;
 	}
 
 	/*
@@ -1835,6 +1848,16 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	for (i = 0; i < 3; i++)
 	{
 		WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+	}
+
+	if (flags & MOVEINFO_RIDE)
+	{
+		WriteShort(MSG_CSQC, NUM_FOR_EDICT(ride));
+
+		for (i = 0; i < 3; i++)
+		{
+			WriteCoord(MSG_CSQC, ride->s.v.origin[i]);
+		}
 	}
 
 	if (flags & MOVEINFO_SCALE)

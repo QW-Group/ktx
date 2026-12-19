@@ -416,6 +416,8 @@ void funcref_train_find(void)
 
 	setorigin(self, targ->s.v.origin[0] - self->s.v.mins[0],
 				targ->s.v.origin[1] - self->s.v.mins[1], targ->s.v.origin[2] - self->s.v.mins[2]);
+	// put there without a move, so the clients it was handed to are told here
+	MoverChanged(self);
 	if (!self->targetname)
 	{			// not triggered, so start immediately
 		self->s.v.nextthink = self->s.v.ltime + 0.1;
@@ -487,6 +489,7 @@ void SP_func_train(void)
 	self->think = (func_t) funcref_train_find;
 
 	self->antilag_data = antilag_create_world(self);
+	HandOffMover(self);
 }
 
 /*QUAKED misc_teleporttrain (0 .5 .8) (-8 -8 -8) (8 8 8)
