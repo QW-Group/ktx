@@ -78,13 +78,26 @@ static qbool MoverMoving(gedict_t *mover)
 }
 
 /*
+ * The server time of the frame the movers were last moved in, or are about to
+ * be: their origin and ltime are as of it.
+ */
+static float mover_frame_time;
+
+/*
  * A plat or a door handed to csprogs, which moves it on the client's clock
  * from what it is told here: where it is, where it is going, and the server
  * time it gets there. It is told again whenever that changes.
  */
 static qbool SendEntity_Mover(int sendflags)
 {
-	float now = g_globalvars.time;
+	/*
+	 * The origin and ltime are as of the last physics frame, and a mover is
+	 * often sent later than that: when the client's packet comes in between
+	 * frames, or when the engine sends again what it takes for lost. Stamped
+	 * with the time of sending, it would be put behind where it is, by a
+	 * different amount each time.
+	 */
+	float now = mover_frame_time;
 	float arrival = now;
 	vec3_t dest;
 	int i;
@@ -183,12 +196,11 @@ void HandOffMover(gedict_t *mover)
  */
 void UpdateMoverSendNeeded(void)
 {
-	static float last_time;
-	float frame = g_globalvars.time - last_time;
+	float frame = g_globalvars.time - mover_frame_time;
 	gedict_t *mover;
 	qbool moving;
 
-	last_time = g_globalvars.time;
+	mover_frame_time = g_globalvars.time;
 
 	for (mover = world; (mover = nextent(mover));)
 	{

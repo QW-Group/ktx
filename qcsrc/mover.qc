@@ -81,8 +81,8 @@ void Mover_Init(void)
 // Where a mover is at server time t.
 vector Mover_OriginAt(entity e, float t)
 {
-	// A state can arrive stamped a little ahead of `time`; see s_time in
-	// projectiles.qc. Until then the mover is where the state starts.
+	// The clock is taken evenly, so it can be a little short of the time a
+	// state that has just arrived starts at. Until then the mover is there.
 	if (t <= e.mover_t0)
 		return e.mover_from;
 	if (t >= e.mover_t1)
