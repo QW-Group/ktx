@@ -134,7 +134,7 @@ jobs:
           compression-level: 9
 
   verify-macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -259,11 +259,11 @@ jobs:
           #  upload/releases/latest/$os/$arch/$filename
           #  upload/releases/$tag/$os/$arch/$filename
           # csprogs.dat and csprogs.lno are the same for every $os and $arch,
-          # and go beside their directories:
-          #  upload/snapshots/latest/csprogs.{dat,lno}
-          #  upload/snapshots/$prefix_csprogs.{dat,lno}
-          #  upload/releases/latest/csprogs.{dat,lno}
-          #  upload/releases/$tag/csprogs.{dat,lno}
+          # and go in a csprogs directory beside the $os directories:
+          #  upload/snapshots/latest/csprogs/csprogs.{dat,lno}
+          #  upload/snapshots/csprogs/$prefix_csprogs.{dat,lno}
+          #  upload/releases/latest/csprogs/csprogs.{dat,lno}
+          #  upload/releases/$tag/csprogs/csprogs.{dat,lno}
           
           upload_dir="$(pwd)/upload"
           if [[ $GITHUB_REF == refs/tags/* ]]; then
@@ -292,14 +292,16 @@ jobs:
             (cd "${latest_target_dir}" && md5sum * > "qwprogs.md5")
           done
 
-          mkdir -p "${main_dir}" "${latest_dir}"
+          main_csprogs_dir="${main_dir}/csprogs"
+          latest_csprogs_dir="${latest_dir}/csprogs"
+          mkdir -p "${main_csprogs_dir}" "${latest_csprogs_dir}"
           for src in $(find csprogs -type f); do
             filename=$(basename "${src}")
-            cp "${src}" "${main_dir}/${prefix}${filename}"
-            cp "${src}" "${latest_dir}/${filename}"
+            cp "${src}" "${main_csprogs_dir}/${prefix}${filename}"
+            cp "${src}" "${latest_csprogs_dir}/${filename}"
           done
-          (cd "${main_dir}" && md5sum "${prefix}"csprogs.* > "${prefix}csprogs.md5")
-          (cd "${latest_dir}" && md5sum csprogs.* > "csprogs.md5")
+          (cd "${main_csprogs_dir}" && md5sum "${prefix}"csprogs.* > "${prefix}csprogs.md5")
+          (cd "${latest_csprogs_dir}" && md5sum csprogs.* > "csprogs.md5")
 
           # Reset timestamp to time of tag
           find "${upload_dir}" -print0 | xargs -0r touch --date="${RELEASE_DATE}"
