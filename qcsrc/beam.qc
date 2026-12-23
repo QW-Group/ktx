@@ -65,7 +65,7 @@ static void Beam_Retract(void)
 
 void Beam_Draw(void)
 {
-	vector start, end;
+	vector start, end, org;
 	float contents;
 
 	if (cltime >= beam_until || Beam_ServerLive()
@@ -94,8 +94,16 @@ void Beam_Draw(void)
 		return;
 	}
 
+	/*
+	 * Aim as the server fires and as the engine aims the player's own beam:
+	 * along the view from 16 units above the origin, whatever height the bolt
+	 * is drawn from. Traced from the start above, the bolt would hit 16 units
+	 * under the crosshair.
+	 */
 	makevectors(view_angles);
-	end = start + v_forward * BEAM_RANGE;
+	org = pmove_org + move_view_shift;
+	org_z += 16;
+	end = org + v_forward * BEAM_RANGE;
 
 	/*
 	 * Trace without the entities the server sends, as the projectiles do;
@@ -103,7 +111,10 @@ void Beam_Draw(void)
 	 * firing player, whom we cannot name as the entity to skip, and ours would
 	 * stop on them at the muzzle.
 	 */
-	traceline(start, end, MOVE_NOMONSTERS, viewweapon);
+	traceline(org, end, MOVE_NOMONSTERS, viewweapon);
+
+	// The engine moves the start of the own beam of the player sideways by r_shiftbeam.
+	start += v_right * cvar("r_shiftbeam");
 
 	te_lightning2(viewweapon, start, trace_endpos);
 	beam_issued = TRUE;
