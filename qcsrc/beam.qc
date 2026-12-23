@@ -109,9 +109,26 @@ void Beam_Draw(void)
 	beam_issued = TRUE;
 }
 
-// The server's beam for us has arrived: stand down until it stops coming.
-void Beam_ServerArrived(void)
+/*
+ * The server's beam for us has arrived. The engine would draw it from where
+ * its own prediction has the player, not from the view, which is drawn where
+ * the replay has them; on a plat or the big floor of dm2 the two are tens of
+ * units apart, and the bolt swings across the screen as the player strafes.
+ * So while ours is drawn, the server's is taken from the engine and only tells
+ * us the player is still firing. Returns whether it was taken, in which case
+ * the rest of it has been read.
+ */
+float Beam_ServerArrived(void)
 {
+	if (autocvar_cl_predict_beam && Pred_WeaponEnabled() && player_playable)
+	{
+		Read_Coords();
+		Read_Coords();
+		beam_until = max(beam_until, cltime + BEAM_SERVER_HOLD);
+		return TRUE;
+	}
+
 	beam_server_until = cltime + BEAM_SERVER_HOLD;
 	beam_until = 0;
+	return FALSE;
 }

@@ -118,7 +118,7 @@ float CSQC_Parse_TempEntity(void)
 	{
 		// The server's beam for us has caught up with the predicted one.
 		if (readshort() == player_localentnum)
-			Beam_ServerArrived();
+			return Beam_ServerArrived();
 
 		return FALSE;
 	}
