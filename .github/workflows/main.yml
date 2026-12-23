@@ -134,7 +134,7 @@ jobs:
           compression-level: 9
 
   verify-macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - name: Checkout
