@@ -43,6 +43,7 @@ static float	base_ride;			// the number of the mover of ours they stood on, or 0
 static vector	base_rode;			// ... and where it was then
 static float	base_kick_scale;	// what the server scales the player's knockback by
 static float	base_teleports;		// how many teleporters have taken them; see teleport.qc
+static float	base_waterjump;		// what is left of their jump out of water, in seconds
 
 /*
  * The player's own splashes that the server has yet to apply, as many as the
@@ -234,6 +235,7 @@ void Move_Parse(float isnew)
 {
 	base_flags = readbyte();
 	base_teleports = readbyte();
+	base_waterjump = readshort() / 1000;
 	base_org = Read_Coords();
 	base_vel = Read_Coords();
 	base_ride = 0;
@@ -468,6 +470,8 @@ void Move_ReplayBegin(float frame)
 	sim.velocity = base_vel;
 	sim.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
 	sim.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
+	// a jump out of water runs on over several commands; the physics carries it here
+	sim.teleport_time = base_waterjump;
 	sim_clock = clock_time;
 	sim_spawn = (clock_frame == frame) ? clock_spawn : clock_time - 1;
 	// one who stands was not falling, whatever has pushed them down since

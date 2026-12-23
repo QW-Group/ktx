@@ -1839,6 +1839,8 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	WriteByte(MSG_CSQC, flags);
 	// how many teleporters have taken them and left the turn to this client
 	WriteByte(MSG_CSQC, owner->client_turns & 255);
+	// what is left of a jump out of water, in ms: the engine keeps it in teleport_time
+	WriteShort(MSG_CSQC, (int)bound(0, owner->s.v.teleport_time * 1000 + 0.5, 32767));
 
 	for (i = 0; i < 3; i++)
 	{

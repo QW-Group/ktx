@@ -135,6 +135,10 @@ const float DEFAULT_GRAVITY		= 800;
 const float BUTTON_ATTACK	= 1;
 const float BUTTON_JUMP		= 2;
 
+// runstandardplayerphysics keeps what is left of a jump out of water here, as the
+// server's engine does
+.float teleport_time;
+
 // runstandardplayerphysics keeps the engine's jump_held in this .pmove_flags bit
 const float PMF_JUMP_HELD	= 1;
 
