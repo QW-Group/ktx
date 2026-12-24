@@ -37,6 +37,7 @@
 static float	base_have;			// one has arrived
 static float	base_frame;
 static float	base_flags;			// MOVEINFO_*
+static float	base_time;			// the server time it was sent at
 static vector	base_org;
 static vector	base_vel;
 static float	base_ride;			// the number of the mover of ours they stood on, or 0,
@@ -62,6 +63,8 @@ static float	sim_applied;	// something has been done to them in this replay; see
 static float	sim_teleported;	// the command just replayed left them in a teleporter
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
 static float	sim_last_vz;	// their speed upwards as the command before left it; see Move_Footing
+static float	sim_movers;		// the movers go on with the commands of this replay; see Mover_ReplayTo
+static float	sim_time;		// ... and the server time they have got to
 static float	sim_wet;		// ... and whether it left their feet in water, slime or lava
 static float	footing_frame;	// the newest command whose jump or landing has been heard
 
@@ -259,6 +262,7 @@ void Move_Parse(float isnew)
 
 	// The replay starts after the command this accounts for; see WeaponState_Parse.
 	base_frame = servercommandframe;
+	base_time = time;
 	base_have = TRUE;
 
 	Teleport_Base(base_teleports, base_org, isnew);
@@ -438,6 +442,7 @@ static vector Move_Smoothed(vector org)
 void Move_ReplayBegin(float frame)
 {
 	sim_running = FALSE;
+	sim_movers = FALSE;
 	sim_applied = FALSE;
 	sim_teleported = FALSE;
 	sim_stale = FALSE;
@@ -458,6 +463,14 @@ void Move_ReplayBegin(float frame)
 
 	setsize(sim, '-16 -16 -24', '16 16 32');
 	setorigin(sim, base_org);
+
+	// A rider stays with theirs as it is drawn, so for them all stay there.
+	if (!(base_flags & MOVEINFO_RIDE))
+	{
+		sim_movers = TRUE;
+		sim_time = base_time;
+		Mover_PutAt(sim_time);
+	}
 
 	// One the server has standing on a plat, a door or a train of ours is
 	// carried on with it to where it is here, which is not quite where the
@@ -603,6 +616,12 @@ void Move_Step(float frame)
 		// a jump the server discards: the 270 it adds leaves them with no speed upwards
 		if (guarded && (input_buttons & BUTTON_JUMP))
 			sim.velocity_z = -270;
+
+		if (sim_movers)
+		{
+			sim_time += input_timelength;
+			Mover_ReplayTo(sim_time, sim);
+		}
 
 		runstandardplayerphysics(sim);
 
@@ -800,6 +819,16 @@ void Move_ReplayEnd(void)
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
 		own_ride = Mover_Ridden(sim, base_ride);
+
+		// one who has come to stand on a mover is drawn on it, where it is drawn
+		if (sim_movers)
+		{
+			vector rode = own_ride.origin;
+
+			Mover_ReplayEnd();
+			org = Move_Carried(org, own_ride, rode);
+		}
+
 		Teleport_ReplayEnd();
 	}
 	else if (!sim_stale || !own_prev)

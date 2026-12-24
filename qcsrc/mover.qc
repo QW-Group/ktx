@@ -288,3 +288,64 @@ void Mover_Frame(void)
 		mover_any = TRUE;
 	}
 }
+
+/*
+ * The replay's commands run on the server one after another as they reach it,
+ * and the movers go on meanwhile. For a player who is on none of them each is
+ * put where it is as the command runs, or one that is on its way off would
+ * still be in the way of commands the server runs once it has gone.
+ *
+ * One that comes to where the player is takes them along by as far as it went,
+ * and so does one they have come to stand on, where there is room; see SV_Push
+ * in the server.
+ */
+void Mover_ReplayTo(float t, entity e)
+{
+	entity m, ride = Mover_Ridden(e, 0);
+	vector to, went, from;
+
+	for (m = world; (m = findfloat(m, is_mover, TRUE)); )
+	{
+		to = Mover_OriginAt(m, t);
+
+		if (to == m.origin)
+			continue;
+
+		went = to - m.origin;
+		from = e.origin;
+		setorigin(m, to);
+
+		if (m != ride)
+		{
+			if (from_x + 16 <= to_x + m.mins_x || from_x - 16 >= to_x + m.maxs_x
+				|| from_y + 16 <= to_y + m.mins_y || from_y - 16 >= to_y + m.maxs_y
+				|| from_z + 32 <= to_z + m.mins_z || from_z - 24 >= to_z + m.maxs_z)
+			{
+				continue;
+			}
+
+			tracebox(from, e.mins, e.maxs, from, MOVE_NOMONSTERS, e);
+
+			if (!trace_startsolid)
+				continue;
+		}
+
+		tracebox(from + went, e.mins, e.maxs, from + went, MOVE_NOMONSTERS, e);
+
+		if (!trace_startsolid)
+			setorigin(e, from + went);
+	}
+}
+
+// The movers are put where they are at server time t, taking nobody along.
+void Mover_PutAt(float t)
+{
+	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
+		setorigin(m, Mover_OriginAt(m, t));
+}
+
+// And back where they are on this frame.
+void Mover_ReplayEnd(void)
+{
+	Mover_PutAt(mover_now);
+}
