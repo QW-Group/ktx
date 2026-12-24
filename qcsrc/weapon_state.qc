@@ -823,8 +823,10 @@ void WeaponState_Replay(void)
 		 */
 		Hook_SetFrame(f, f <= threshold);
 		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
+		// the hook goes by the clock the command ends with, unlike a splash
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
-		                                      ws_predicted.client_time));
+		                                      ws_predicted.client_time
+		                                      + input_timelength));
 
 		Move_Step(f);
 
@@ -865,7 +867,8 @@ void WeaponState_Replay(void)
 		Hook_NewestBegin();
 		Knock_Apply(clientcommandframe, ws_predicted.client_time,
 		            (clientcommandframe - 1) <= threshold);
-		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
+		Hook_PreMove(WeaponState_HookInHand(),
+		             ws_predicted.client_time + input_timelength);
 		Move_Step(clientcommandframe);
 		Hook_PostMove(WeaponState_HookInHand(),
 		              ws_predicted.client_time + input_timelength);
