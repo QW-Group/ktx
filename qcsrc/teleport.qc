@@ -84,9 +84,16 @@ static float Teleport_Ahead(float a, float b)
 	return d && d < 128;
 }
 
-// The trigger of this kind that a player whose origin this is touches, or world.
+/*
+ * The trigger of this kind that a player whose origin this is touches, or world.
+ * Where they overlap, as the two at the top of aerowalk's shaft do, the server
+ * has the player touch them all, and the last decides. It comes to them by
+ * their numbers, but for those its area nodes keep apart.
+ */
 static entity Teleport_At(.float kind, vector org)
 {
+	entity last = world;
+
 	for (entity t = world; (t = findfloat(t, kind, TRUE)); )
 	{
 		if (org_x < t.tele_lo_x || org_y < t.tele_lo_y || org_z < t.tele_lo_z)
@@ -95,10 +102,11 @@ static entity Teleport_At(.float kind, vector org)
 		if (org_x > t.tele_hi_x || org_y > t.tele_hi_y || org_z > t.tele_hi_z)
 			continue;
 
-		return t;
+		if (!last || t.entnum > last.entnum)
+			last = t;
 	}
 
-	return world;
+	return last;
 }
 
 // The player's view is turned the way a teleporter lets them out.
