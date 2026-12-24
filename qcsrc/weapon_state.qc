@@ -16,6 +16,7 @@ typedef struct
 	float	predflags;
 	float	ping;
 	float	nails_spent;	// by shots replayed on top of the snapshot; never sent
+	float	cells_spent;	// ... and by the bolts
 } wstate_t;
 
 wstate_t	ws_server;		// the last snapshot the server sent
@@ -436,6 +437,10 @@ static float WeaponState_FiredAs(float idx, float flags)
 	float item = weapons[idx].itemflag;
 	float nails, nailgun;
 
+	// the last shell in a super shotgun goes as the shotgun's would
+	if (item == IT_SUPER_SHOTGUN && ws_predicted.ammo[AMMO_SHELLS] == 1)
+		return Weapon_ForItem(IT_SHOTGUN);
+
 	if (!(flags & ANIM_PROJECTILE))
 		return idx;
 	if (item != IT_NAILGUN && item != IT_SUPER_NAILGUN)
@@ -460,6 +465,27 @@ static float WeaponState_FiredAs(float idx, float flags)
 	}
 
 	return idx;
+}
+
+/*
+ * Whether the weapon has nothing left to fire. The server then fires nothing
+ * and puts another weapon in the player's hands, which is left to its word; see
+ * W_CheckNoAmmo. The shots still being replayed are counted as in
+ * WeaponState_FiredAs. No other weapon fires twice in a round trip.
+ */
+static float WeaponState_Dry(float idx)
+{
+	float pool = weapons[idx].ammo;
+	float left = WeaponState_Ammo(pool);
+
+	if (pool == AMMO_NONE)
+		return FALSE;
+	if (pool == AMMO_NAILS)
+		left -= ws_predicted.nails_spent;
+	if (pool == AMMO_CELLS)
+		left -= ws_predicted.cells_spent;
+
+	return left < 1;
 }
 
 static void WeaponState_Enter(float a, float buttons)
@@ -507,7 +533,17 @@ static void WeaponState_Enter(float a, float buttons)
 		return;
 	}
 
+	if ((flags & ANIM_BRANCH) && WeaponState_Dry(idx))
+	{
+		WeaponState_Unschedule();
+		ws_predicted.frame = 0;
+		return;
+	}
+
 	WeaponState_PlayEffects(WeaponState_FiredAs(idx, flags), a);
+
+	if (flags & ANIM_LGBEAM)
+		ws_predicted.cells_spent++;
 
 	WeaponState_SetFrame(anim.frame);
 
@@ -604,6 +640,9 @@ static void WeaponState_Attack(float buttons)
 		WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
 		return;
 	}
+
+	if (WeaponState_Dry(idx))
+		return;
 
 	// State 0 is where every weapon is entered: the idle state it returns to
 	// between shots, and the one it fires from. Not being an attack entry means
