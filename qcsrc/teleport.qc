@@ -32,6 +32,8 @@ const float TELEPORT_ECHO_TTL	= 1;
 const float TELEPORT_ECHO_NEAR	= 64;
 
 .float	is_teleporter;
+.float	is_push;		// a jump pad, or the wind; it has a box as well
+.vector	push_vel;		// how fast it sends a player
 .vector	tele_lo;		// a player whose origin is in this box is taken
 .vector	tele_hi;
 .vector	tele_exit;		// ... and put here,
@@ -82,10 +84,10 @@ static float Teleport_Ahead(float a, float b)
 	return d && d < 128;
 }
 
-// The teleporter that takes a player whose origin this is, or world.
-static entity Teleport_At(vector org)
+// The trigger of this kind that a player whose origin this is touches, or world.
+static entity Teleport_At(.float kind, vector org)
 {
-	for (entity t = world; (t = findfloat(t, is_teleporter, TRUE)); )
+	for (entity t = world; (t = findfloat(t, kind, TRUE)); )
 	{
 		if (org_x < t.tele_lo_x || org_y < t.tele_lo_y || org_z < t.tele_lo_z)
 			continue;
@@ -196,7 +198,7 @@ float Teleport_Take(entity e)
 	if (!autocvar_cl_predict_teleport)
 		return FALSE;
 
-	t = Teleport_At(from);
+	t = Teleport_At(is_teleporter, from);
 
 	if (!t)
 		return FALSE;
@@ -218,6 +220,27 @@ float Teleport_Take(entity e)
 			print(sprintf("teleport: the replay took the player out at %s\n", vtos(t.tele_exit)));
 	}
 
+	return TRUE;
+}
+
+void Push_Parse(void)
+{
+	self.tele_lo = Read_Coords();
+	self.tele_hi = Read_Coords();
+	self.push_vel = Read_Floats();
+	self.is_push = TRUE;
+}
+
+// A command has left the replayed player where they are. What pushes them
+// there sets their velocity, as trigger_push_touch() does on the server.
+float Push_Take(entity e)
+{
+	entity t = Teleport_At(is_push, e.origin);
+
+	if (!t)
+		return FALSE;
+
+	e.velocity = t.push_vel;
 	return TRUE;
 }
 

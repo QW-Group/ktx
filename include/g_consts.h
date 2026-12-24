@@ -182,6 +182,7 @@
 #define ENT_MOVEINFO					4
 #define ENT_MOVER						5
 #define ENT_TELEPORT					6
+#define ENT_PUSH						7
 
 // message levels
 #define PRINT_LOW						0			// pickup messages

@@ -31,6 +31,7 @@ const float ENT_HOOKINFO	= 3;
 const float ENT_MOVEINFO	= 4;
 const float ENT_MOVER		= 5;
 const float ENT_TELEPORT	= 6;
+const float ENT_PUSH		= 7;
 
 // weapon state: one byte carries the respawn generation above the weapon index
 const float WEAPONINFO_WEAPON_MASK		= 0x0f;
