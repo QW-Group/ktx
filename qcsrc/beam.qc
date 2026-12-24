@@ -71,8 +71,13 @@ void Beam_Draw(void)
 {
 	vector start, end, org;
 	float contents;
+	float until = beam_until;
 
-	if (cltime >= beam_until || Beam_ServerLive()
+	// While the trigger is held the next shot is due, and it may be a little late.
+	if (input_buttons & BUTTON_ATTACK)
+		until += BEAM_LATE;
+
+	if (cltime >= until || Beam_ServerLive()
 		|| !Pred_WeaponEnabled() || !player_playable)
 	{
 		Beam_Retract();
