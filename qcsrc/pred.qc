@@ -72,10 +72,15 @@ void Pred_UpdateGravity(void)
 
 static vector	origin_hist[PRED_BACKUP];
 static float	origin_hist_frame[PRED_BACKUP];
+static float	origin_hist_time[PRED_BACKUP];	// the server time shown as the frame was first seen
+static float	round_trip;		// how much later than that the server had run the last one it ran
 
 void Pred_RecordOrigin(void)
 {
 	float slot = clientcommandframe & PRED_MASK;
+
+	if (origin_hist_frame[slot] != clientcommandframe)
+		origin_hist_time[slot] = time;
 
 	// with what the replay moved the player by on the last frame; see move.qc
 	origin_hist[slot] = pmove_org + move_view_shift;
@@ -92,6 +97,29 @@ vector Pred_OriginForFrame(float f)
 		return pmove_org;
 
 	return origin_hist[slot];
+}
+
+// The server has run this command, as its word on it that has just arrived says.
+void Pred_Acknowledged(float f)
+{
+	float slot = f & PRED_MASK;
+
+	if (origin_hist_frame[slot] == f)
+		round_trip = time - origin_hist_time[slot];
+}
+
+/*
+ * How long before the present the server runs a command, on its own clock; less
+ * than nothing for one it has yet to run.
+ */
+float Pred_SinceRun(float f)
+{
+	float slot = f & PRED_MASK;
+
+	if (origin_hist_frame[slot] != f)
+		return (clientcommandframe - f) * input_timelength - round_trip;
+
+	return time - origin_hist_time[slot] - round_trip;
 }
 
 // ==========================================================================

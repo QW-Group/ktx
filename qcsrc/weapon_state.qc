@@ -201,6 +201,7 @@ void WeaponState_Parse(float isnew)
 	 */
 	ws_state_frame = servercommandframe;
 	ws_have_state = TRUE;
+	Pred_Acknowledged(ws_state_frame);
 	ws_stale = FALSE;
 
 	// the movement discards a jump by the same clock; see Move_Clock

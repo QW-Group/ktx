@@ -851,11 +851,13 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	proj.endtime = time + max(Projectile_RoundTrip(ping) + TRAIL_PERIOD, LOCAL_MIN_LIFETIME);
 
 	/*
-	 * The server's copy comes to lie where a shot shown two commands after the
-	 * one that fired it would be. One shown sooner or later than that is put
-	 * as much further back or ahead, so that they meet.
+	 * The server advances the shot by our latency as it fires it, up to a
+	 * limit, and ours is put where that has it now, so that the two meet. With
+	 * a latency over the limit it would still be in the gun. It is shown
+	 * leaving it all the same, a command further back than one that was just
+	 * fired, and the server's takes it over from behind.
 	 */
-	late = (clientcommandframe - frame - 2) * input_timelength;
+	late = max(ping + Pred_SinceRun(frame), -input_timelength);
 
 	// The server advances a newly spawned missile by one frame before anyone
 	// sees it, so it left the muzzle that long ago.
