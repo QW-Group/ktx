@@ -796,7 +796,7 @@ void WeaponState_Replay(void)
 	 * far as it has got, as the engine's own prediction has. So the player and
 	 * the hook follow it too.
 	 */
-	if (getinputstate(clientcommandframe))
+	if (clientcommandframe > ws_state_frame && getinputstate(clientcommandframe))
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
 		Move_NewestBegin();
