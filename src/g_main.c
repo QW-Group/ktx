@@ -106,6 +106,7 @@ void RemoveMOTD(void);
 void ShowVersion(void);
 
 static qbool check_ezquake(gedict_t *p);
+static qbool client_is_cuffed(gedict_t *p);
 
 void SaveLevelStartParams(gedict_t *e);
 
@@ -297,6 +298,12 @@ intptr_t VISIBILITY_VISIBLE vmMain(
 			if (!self->k_accepted)
 			{
 				return 1;
+			}
+
+			// the server takes the attack button of a cuffed client, but does not see this one
+			if (self->wreg_attack && client_is_cuffed(self))
+			{
+				self->wreg_attack = 0;
 			}
 
 			if (self->wreg_attack) // client simulate +attack via "cmd wreg" feature
@@ -654,6 +661,24 @@ static qbool check_ezquake(gedict_t *p)
 	}
 
 	return false;
+}
+
+/*
+ * Whether the server holds the client cuffed. An engine that does not answer
+ * the "*iscuffed" info key would look the name up in the client's own
+ * userinfo instead, so the key is read only where the world says it is
+ * supported. FTE answers the key but not that question.
+ */
+static qbool client_is_cuffed(gedict_t *p)
+{
+	static int supported = -1;
+
+	if (supported < 0)
+	{
+		supported = streq(ezinfokey(world, "\\*iscuffed"), "yes");
+	}
+
+	return supported && iKey(p, "*iscuffed");
 }
 
 //===========================================================================
