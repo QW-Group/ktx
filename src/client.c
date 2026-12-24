@@ -5029,11 +5029,8 @@ void PlayerPostThink(void)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
-	else if (!readytostart())
-	{
-		self->client_predflags = PRDFL_FORCEOFF;
-	}
-	else if (!CA_can_fire(self))
+	// the impulses pick players
+	else if (k_captains == 2)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
@@ -5041,9 +5038,10 @@ void PlayerPostThink(void)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
-	else if ((match_in_progress == 1) || prewar_denied(true))
+	// see W_WeaponFrame()
+	else if (!readytostart() || !CA_can_fire(self) || (match_in_progress == 1) || prewar_denied(true))
 	{
-		self->client_predflags = PRDFL_FORCEOFF;
+		self->client_predflags = (int)self->client_predflags | PRDFL_HOLDFIRE;
 	}
 
 	WeaponPrediction_MarkSendFlags();

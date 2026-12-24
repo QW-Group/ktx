@@ -105,7 +105,8 @@ enumflags
 	PRDFL_COILGUN,
 	PRDFL_YAWNMODE,
 	PRDFL_NOGRENADES,	// all fired, where they are counted apart from the rockets
-	PRDFL_DISCHARGE		// the lightning gun lets all of its cells go at once under water
+	PRDFL_DISCHARGE,	// the lightning gun lets all of its cells go at once under water
+	PRDFL_HOLDFIRE		// nobody fires yet, though they may change weapons
 };
 
 // Not a flag: the server sends this as the whole byte to disable prediction.
