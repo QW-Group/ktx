@@ -867,10 +867,18 @@ int antilag_projectile_cap_ms(void)
 	return IsAntilag1() ? (int) bound(0, cvar("k_antilag_projectile_cap_ms"), 255) : 0;
 }
 
-static float antilag_projectile_catchup_time(gedict_t *owner, int cap_ms)
+/*
+ * How far a player's projectiles are caught up, in ms, for a ping. The client
+ * draws its own by what it was last told, a round trip ago, and the ping of one
+ * command differs from the next one's by up to the time a command is for. So
+ * stay with what it was told until the ping has changed by more than that.
+ */
+int antilag_projectile_catchup_ms(gedict_t *owner, float ping_ms)
 {
-	float ping_ms = antilag_current_ping_msec(owner);
+	int cap_ms = antilag_projectile_cap_ms();
 	float threshold_ms = max(0, cvar("k_antilag_projectile_threshold_ms"));
+	float steady_ms = g_globalvars.frametime * 1000 + 2;
+	float ms;
 
 	/*
 	 * Do not subtract ANTILAG_MAX_PREDICTION here. That mvdsv-derived offset is
@@ -879,7 +887,9 @@ static float antilag_projectile_catchup_time(gedict_t *owner, int cap_ms)
 	 * from the same native newmis phase, so the authoritative projectile must be
 	 * advanced by the full input-to-server time up to the projectile horizon.
 	 */
-	return ping_ms <= threshold_ms ? 0 : min(ping_ms, cap_ms) / 1000;
+	ms = ping_ms <= threshold_ms ? 0 : min(ping_ms, cap_ms);
+
+	return cap_ms && (fabs(ms - owner->client_ping) <= steady_ms) ? owner->client_ping : ms;
 }
 
 void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
@@ -895,7 +905,7 @@ void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
 		return;
 	}
 
-	ms = antilag_projectile_catchup_time(owner, cap_ms);
+	ms = owner->client_ping / 1000;
 
 	// log hold stats, because we use nohold antilag moving
 
@@ -1015,7 +1025,7 @@ void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e)
 		return;
 	}
 
-	ms = antilag_projectile_catchup_time(owner, cap_ms);
+	ms = owner->client_ping / 1000;
 
 	// log hold stats, because we use nohold antilag moving
 	for (list = antilag_list_players; list != NULL; list = list->next)

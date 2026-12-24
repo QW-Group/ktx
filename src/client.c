@@ -4979,16 +4979,15 @@ void PlayerPostThink(void)
 	// Antilag and Weapon Prediction
 	if (IsAntilag1())
 	{
-		int cap_ms = antilag_projectile_cap_ms();
+		float ping_ms = antilag_projectile_cap_ms() ? antilag_current_ping_msec(self) : 0;
 
 		antilag_log(self, self->antilag_data);
-		self->client_ping = cap_ms ? antilag_current_ping_msec(self) : 0;
-		if (cvar("k_midair") && (self->super_damage_finished > g_globalvars.time - (self->client_ping) / 1000))
+		if (cvar("k_midair") && (self->super_damage_finished > g_globalvars.time - ping_ms / 1000))
 		{
 			self->client_predflags = (int)self->client_predflags | PRDFL_MIDAIR;
 		}
 
-		self->client_ping = min(self->client_ping, cap_ms);
+		self->client_ping = antilag_projectile_catchup_ms(self, ping_ms);
 	}
 
 	// Yawn mode retimes the SSG and speeds up nails; a predicting client has no
