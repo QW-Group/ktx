@@ -79,13 +79,12 @@ void Beam_Draw(void)
 
 	/*
 	 * Start where the engine anchors a beam that the player owns, whatever
-	 * start the server sent for it: the origin, raised by the engine's clamped
-	 * view height. Ours is drawn from exactly the point it is given, and one
-	 * nearer the camera puts the first segment of the bolt on the lens, which
-	 * fills the screen with white.
+	 * start the server sent for it: under the eye, which on stairs is let up
+	 * more slowly than the player. Ours is drawn from exactly the point it is
+	 * given, and one nearer the camera puts the first segment of the bolt on
+	 * the lens, which fills the screen with white.
 	 */
-	start = pmove_org + move_view_shift;
-	start_z += bound(-7, cvar("v_viewheight"), 4);
+	start = getproperty(VF_ORIGIN) - '0 0 22';
 
 	/*
 	 * A discharge underwater is not a beam; the server handles that case and we
