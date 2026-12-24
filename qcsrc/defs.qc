@@ -224,7 +224,8 @@ const float HOOK_CHAIN_MIN		= 100;	// no chain on an anchored hook nearer than t
 const vector HOOK_SPIN			= '-250 -250 -250';
 
 const float BEAM_RANGE			= 600;
-const float BEAM_HOLD			= 0.3;	// keep re-issuing a predicted beam this long
+const float BEAM_HOLD			= 0.2;	// keep re-issuing a predicted beam this long, as the engine does the server's
+const float BEAM_ECHO			= 0.5;	// the server's beam for a shot of ours comes within this
 const float BEAM_SERVER_HOLD	= 0.15;	// treat the server's beam as live this long after one arrives
 
 // ==========================================================================

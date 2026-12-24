@@ -13,6 +13,7 @@ static float	beam_until;		// keep re-issuing our beam until this client time
 static float	beam_server_until;	// the server is feeding us beams until this client time
 static float	beam_issued;		// we have a bolt live that needs retracting
 static float	beam_seen_until;	// the server has shown us firing, whatever we stand in
+static float	beam_shot;		// when a shot of ours last drew one
 
 /*
  * Stop predicting a beam. beam_issued is left alone: a bolt already drawn
@@ -46,6 +47,7 @@ void Beam_Predict(void)
 		return;
 
 	beam_until = cltime + BEAM_HOLD;
+	beam_shot = cltime;
 }
 
 /*
@@ -131,9 +133,10 @@ void Beam_Draw(void)
  * its own prediction has the player, not from the view, which is drawn where
  * the replay has them; on a plat or the big floor of dm2 the two are tens of
  * units apart, and the bolt swings across the screen as the player strafes.
- * So while ours is drawn, the server's is taken from the engine and only tells
- * us the player is still firing. Returns whether it was taken, in which case
- * the rest of it has been read.
+ * So while ours is drawn, the server's is taken from the engine. It is only of
+ * use where none of our shots was: after one it is that shot's, and would keep
+ * the bolt up for a round trip after the trigger was let go. Returns whether it
+ * was taken, in which case the rest of it has been read.
  */
 float Beam_ServerArrived(void)
 {
@@ -141,7 +144,8 @@ float Beam_ServerArrived(void)
 	{
 		Read_Coords();
 		Read_Coords();
-		beam_until = max(beam_until, cltime + BEAM_SERVER_HOLD);
+		if (cltime - beam_shot > BEAM_ECHO)
+			beam_until = cltime + BEAM_SERVER_HOLD;
 		beam_seen_until = cltime + BEAM_SERVER_HOLD;
 		return TRUE;
 	}
