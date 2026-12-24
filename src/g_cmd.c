@@ -391,17 +391,12 @@ qbool ClientSay(qbool isTeamSay)
 			stuffcmd_flags(self, STUFFCMD_IGNOREINDEMO, "name \"%s\"\n", str);
 			return true;
 
-		case MMODE_RCON:
-			/*
-			 if ( !VIP_IsFlags(self, VIP_RCON) ) { // just sanity check
-			 G_sprint(self, 2, "mmode(rcon): access denied...\n");
-			 }
-			 else
-			 */
-		{
-			G_cprint("MM RCON from: %s: %s: %s\n", getname(self), ezinfokey(self, "ip"), str);
-			//trap_redirectcmd(self, va("%s\n", str)); // !!! WARNING: FULL ACCESS TO SERVER CONSOLE !!!
-		}
+		case MMODE_NONE:
+			break;
+
+		default:
+			// Don't broadcast messages intended for a mode we no longer support.
+			G_sprint(self, 2, "Unknown message mode. Use mmode off.\n");
 			return true;
 	}
 
@@ -1042,7 +1037,7 @@ void multi_do(int from_arg, qbool from_mmode)
 
 void mmode_usage(void)
 {
-	G_sprint(self, 2, "Usage: mmode <player . , team multi name last off rcon> [params]\n");
+	G_sprint(self, 2, "Usage: mmode <player . , team multi name last off> [params]\n");
 }
 
 void info_sys_mm_update(gedict_t *p, char *from, char *to)
@@ -1079,22 +1074,19 @@ char* mmode_str(int mmode)
 		case MMODE_MULTI:
 			return "multi";
 
-		case MMODE_RCON:
-			return "rcon";
-
 		case MMODE_NAME:
 			return "name";
 	}
 
-	return "unknown";
+	return NULL;
 }
 
 void mmode(void)
 {
 	qbool set;
 	gedict_t *p = NULL;
-	int argc = trap_CmdArgc(), id, mmode, till;
-	char arg_2[1024], arg_3[1024], *tname, *rcpass;
+	int argc = trap_CmdArgc(), id, mmode;
+	char arg_2[1024], arg_3[1024], *tname;
 
 	mmode = (argc < 2 ? iKey(self, "*mm") : MMODE_NONE); // try serve "/mmode" cmd without params
 
@@ -1124,10 +1116,6 @@ void mmode(void)
 		{
 			mmode = MMODE_NAME;
 		}
-		else if (streq(arg_2, "rcon"))
-		{
-			mmode = MMODE_RCON;
-		}
 		else if (streq(arg_2, ".") || streq(arg_2, ","))
 		{
 			p = (streq(arg_2, ".") ? self->s_last_to : self->s_last_from);
@@ -1137,15 +1125,16 @@ void mmode(void)
 		else if (streq(arg_2, "last"))
 		{
 			int last = iKey(self, "*ml");
-			/*
-			 if ( last == MMODE_RCON && !VIP_IsFlags(self, VIP_RCON) ) { // just sanity check
-			 G_sprint(self, 2, "mmode(rcon): access denied...\n");
-			 return;
-			 }
-			 */
+			char *name = mmode_str(last);
+
+			if (!name)
+			{
+				G_sprint(self, 2, "Unknown message mode.\n");
+				return;
+			}
 
 			SetUserInfo(self, "*mm", va("%d", last), SETUSERINFO_STAR);
-			G_sprint(self, 2, "last mmode(%s)\n", mmode_str(last));
+			G_sprint(self, 2, "last mmode(%s)\n", name);
 
 			return;
 		}
@@ -1212,41 +1201,14 @@ void mmode(void)
 
 			return;
 
-		case MMODE_RCON:
-			rcpass = cvar_string("rcon_password");
-			till = Q_rint(self->k_adm_lasttime + 5 - g_globalvars.time);
-			if (self->k_adm_lasttime && (till > 0))
-			{ // probably must help against brute force
-				G_sprint(self, 2, "Wait %d second%s!\n", till, count_s(till));
-
-				return;
-			}
-
-			if (!((!strnull(arg_3) && strneq("none", rcpass) && streq(arg_3, rcpass)) // rcon via pass
-					|| VIP_IsFlags(self, VIP_RCON))) // rcon via VIP rights
-			{ // ok, here we really need check access
-				G_cprint("RCON failed from: %s: %s\n", getname(self), ezinfokey(self, "ip"));
-				G_sprint(self, 2, "mmode(rcon): access denied...\n");
-				self->k_adm_lasttime = g_globalvars.time;
-
-				return;
-			}
-
-			// check do we need set this values or not
-			if ((set = (mmode != iKey(self, "*mm"))))
-			{
-				SetUserInfo(self, "*mm", va("%d", mmode), SETUSERINFO_STAR);
-			}
-
-			G_sprint(self, 2, "mmode(rcon)%s\n", (set ? " set" : ""));
-
-			return;
-
 		case MMODE_NONE:
-		default:
 			G_sprint(self, 2, "mmode: off\n");
 			SetUserInfo(self, "*mm", va("%d", MMODE_NONE), SETUSERINFO_STAR);
 
+			return;
+
+		default:
+			G_sprint(self, 2, "Unknown message mode. Use mmode off.\n");
 			return;
 	}
 }

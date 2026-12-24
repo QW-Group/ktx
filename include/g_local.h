@@ -819,9 +819,8 @@ void s_lr_clear(gedict_t *dsc);
 #define	VIP_ADMIN       ( 4) // VIP with admin rights
 //		 8 - VIP with demo admin rights
 //		16 - VIP with judge rights
-#define VIP_RCON		(32) // VIP with rcon admin rights
 
-#define ALLOWED_NOSPECS_VIPS ( VIP_NOTKICKABLE | VIP_ADMIN | VIP_RCON )
+#define ALLOWED_NOSPECS_VIPS ( VIP_NOTKICKABLE | VIP_ADMIN )
 
 int VIP(gedict_t *cl);
 int VIP_IsFlags(gedict_t *cl, int flags);

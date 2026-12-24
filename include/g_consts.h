@@ -300,7 +300,6 @@
 #define MMODE_PLAYER					(1)
 #define MMODE_TEAM						(2)
 #define MMODE_MULTI						(3)
-#define MMODE_RCON						(4)
 #define MMODE_NAME						(5)
 
 // rocket arena
