@@ -725,10 +725,12 @@ void WeaponState_Replay(void)
 	/*
 	 * Effects and the shown animation lag the newest prediction slightly, so a
 	 * shot's sound, its projectile and its animation all appear together rather
-	 * than the animation running ahead of the rest.
+	 * than the animation running ahead of the rest. ezQuake has built and sent
+	 * its newest command by the time it draws, so there that one counts; FTE's
+	 * is still being put together.
 	 */
 	threshold = bound(ws_state_frame + 1,
-	                  clientcommandframe - (autocvar_cl_predict_buffer + 1),
+	                  clientcommandframe - (autocvar_cl_predict_buffer + !engine_is_ezquake),
 	                  clientcommandframe - 1);
 
 	ws_predicted = ws_server;

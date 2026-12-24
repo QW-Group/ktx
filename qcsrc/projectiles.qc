@@ -808,6 +808,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 {
 	entity proj;
 	vector org, vel;
+	float late;
 
 	if (!autocvar_cl_predict_projectiles)
 		return TRUE;
@@ -843,9 +844,16 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	 */
 	proj.endtime = time + max(Projectile_RoundTrip(ping) + TRAIL_PERIOD, LOCAL_MIN_LIFETIME);
 
+	/*
+	 * The server's copy comes to lie where a shot shown two commands after the
+	 * one that fired it would be. One shown sooner or later than that is put
+	 * as much further back or ahead, so that they meet.
+	 */
+	late = (clientcommandframe - frame - 2) * input_timelength;
+
 	// The server advances a newly spawned missile by one frame before anyone
 	// sees it, so it left the muzzle that long ago.
-	proj.s_time = time - NEWMIS_STEP;
+	proj.s_time = time - NEWMIS_STEP - late;
 
 	Projectile_Classify(proj);
 
@@ -853,7 +861,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	{
 		proj.sim_origin = org;
 		proj.sim_angles = proj.angles;
-		proj.sim_time = time;
+		proj.sim_time = time - late;
 		proj.angle_time = cltime;
 
 		// Match that step so the arcs line up.
