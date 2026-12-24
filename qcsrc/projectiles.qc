@@ -908,6 +908,21 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 // Hand-off
 // ==========================================================================
 
+// Where one of ours is now, which is further on than it was last drawn.
+static vector Projectile_LocalOrigin(entity e)
+{
+	entity oself = self;
+
+	if (e.proj_kind != PROJ_GRENADE)
+		return Projectile_LinearOrigin(e);
+
+	self = e;
+	Projectile_Advance(TRUE);
+	self = oself;
+
+	return e.sim_origin;
+}
+
 /*
  * A server projectile has arrived. If one of ours looks like the same shot,
  * carry our visual continuity onto the server's entity and drop ours. The
@@ -916,7 +931,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 static void Projectile_TakeOver(entity server_proj, vector server_origin)
 {
 	entity best = world;
-	vector diff, dir, local_org, smooth_from;
+	vector diff, dir, local_org, smooth_from = '0 0 0';
 	float par, perp, dist, best_dist = 0, speed, ease;
 
 	if (server_proj.owner_num != player_localentnum)
@@ -931,10 +946,7 @@ static void Projectile_TakeOver(entity server_proj, vector server_origin)
 		if (time > e.endtime + 0.1)
 			continue;
 
-		local_org = (e.proj_kind == PROJ_GRENADE)
-			? e.sim_origin
-			: Projectile_LinearOrigin(e);
-
+		local_org = Projectile_LocalOrigin(e);
 		diff = server_origin - local_org;
 		dist = vlen(diff);
 
@@ -962,13 +974,13 @@ static void Projectile_TakeOver(entity server_proj, vector server_origin)
 		{
 			best = e;
 			best_dist = dist;
+			smooth_from = local_org;
 		}
 	}
 
 	if (best == world)
 		return;
 
-	smooth_from = best.origin;
 	speed = max(1, vlen(best.velocity));
 	ease = bound(HANDOFF_MIN_TIME, best_dist / speed * HANDOFF_EASE_FACTOR,
 	             HANDOFF_MAX_TIME);
