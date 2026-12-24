@@ -456,6 +456,10 @@ void Move_ReplayBegin(float frame)
 	if (base_flags & MOVEINFO_NOWALK)
 		return;
 
+	// one who wants to see where the server has them
+	if (engine_is_ezquake && cvar("cl_nopred"))
+		return;
+
 	setsize(sim, '-16 -16 -24', '16 16 32');
 	setorigin(sim, base_org);
 
