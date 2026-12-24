@@ -431,6 +431,12 @@ static void Knock_Fuse(entity e, float clock)
 	Knock_Add(e.fire_clock, due, e.knock_org, e.knock_org, KNOCK_GRENADE);
 }
 
+// How many splashes of the player's own the last replay had to reckon with.
+float Knock_Pending(void)
+{
+	return kick_count;
+}
+
 /*
  * A run of the replay is about to start, from the server's state, in which the
  * weapon clock is at clock. Finds the kicks the server knows of.
