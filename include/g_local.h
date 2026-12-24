@@ -473,6 +473,7 @@ char* make_dots(char *dots, size_t dots_len, int cmd_max_len, char *cmd);
 #define PRDFL_COILGUN  2
 #define PRDFL_YAWNMODE 4
 #define PRDFL_NOGRENADES 8
+#define PRDFL_DISCHARGE 16
 #define PRDFL_FORCEOFF 255
 
 /*

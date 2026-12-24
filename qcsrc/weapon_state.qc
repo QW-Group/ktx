@@ -537,10 +537,12 @@ static float WeaponState_Dry(float idx)
 	return pool != AMMO_NONE && WeaponState_Left(pool) < 1;
 }
 
-// Under water the lightning gun lets all of its cells go at once instead.
+// Whether the weapon lets all of its cells go at once where the player is now.
+// The server shows that; it is no shot.
 static float WeaponState_Discharges(float idx)
 {
-	return weapons[idx].itemflag == IT_LIGHTNING && Move_Submerged();
+	return weapons[idx].itemflag == IT_LIGHTNING && (ws_predicted.predflags & PRDFL_DISCHARGE)
+		&& Move_Submerged();
 }
 
 static void WeaponState_Enter(float a, float buttons)

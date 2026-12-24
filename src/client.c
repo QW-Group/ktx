@@ -5013,6 +5013,12 @@ void PlayerPostThink(void)
 		self->client_predflags = (int)self->client_predflags | PRDFL_COILGUN;
 	}
 
+	// under water the lightning gun lets all of its cells go at once, see W_FireLightning()
+	if (match_in_progress == 2)
+	{
+		self->client_predflags = (int)self->client_predflags | PRDFL_DISCHARGE;
+	}
+
 	// disable weapon prediction when tracking another player
 	if (self->trackent)
 	{
@@ -5036,11 +5042,6 @@ void PlayerPostThink(void)
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
 	else if ((match_in_progress == 1) || prewar_denied(true))
-	{
-		self->client_predflags = PRDFL_FORCEOFF;
-	}
-	// no LG prediction underwater, where the gun discharges instead
-	else if ((self->s.v.weapon == IT_LIGHTNING) && (self->s.v.waterlevel > 1))
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
