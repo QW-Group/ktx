@@ -122,3 +122,4 @@ equ		trap_GetExtFieldPtr    -268
 equ		trap_SetSendNeeded     -269
 equ		trap_railtrail         -270
 equ		trap_SkipEntityPhysics -271
+equ		trap_PostThinkPerCommand -272
