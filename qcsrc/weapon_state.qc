@@ -310,7 +310,9 @@ static float WeaponState_Cycle(float forward)
 static void WeaponState_Take(float idx)
 {
 	// the time its sound may be heard again at is kept, as on the server
-	if (Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+	// The switch is replayed until the server has seen it; by then the bolt may
+	// be that of a later shot, with the gun taken up again.
+	if (frame_may_projectile && Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
 		Beam_Clear();
 
 	ws_predicted.weapon_index = idx;
