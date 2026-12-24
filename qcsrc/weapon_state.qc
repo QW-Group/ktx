@@ -15,6 +15,7 @@ typedef struct
 	float	frame;
 	float	predflags;
 	float	ping;
+	float	next_index;		// the weapon that comes in hand once this one has run dry
 	float	nails_spent;	// by shots replayed on top of the snapshot; never sent
 	float	cells_spent;	// ... and by the bolts
 } wstate_t;
@@ -162,13 +163,14 @@ static void WeaponState_RecoverAxeChain(void)
 
 void WeaponState_Parse(float isnew)
 {
-	float enc;
+	float enc, generation;
 
 	// all of it, every time; see WeaponPrediction_SendEntity() on the server
 	ws_server.impulse = readbyte();
 
 	enc = readbyte();
 	ws_server.weapon_index = enc & WEAPONINFO_WEAPON_MASK;
+	generation = enc >> WEAPONINFO_GENERATION_SHIFT;
 
 	ws_server.ammo[AMMO_SHELLS] = readbyte();
 	ws_server.ammo[AMMO_NAILS] = readbyte();
@@ -177,7 +179,10 @@ void WeaponState_Parse(float isnew)
 
 	ws_server.attack_finished = readfloat();
 	ws_server.client_nextthink = readfloat();
-	ws_server.client_thinkindex = readbyte();
+
+	enc = readbyte();
+	ws_server.client_thinkindex = enc & WEAPONINFO_THINK_MASK;
+	ws_server.next_index = enc >> WEAPONINFO_NEXT_SHIFT;
 
 	ws_server.client_time = readfloat();
 	ws_server.frame = readbyte();
@@ -185,7 +190,7 @@ void WeaponState_Parse(float isnew)
 	ws_server.predflags = readbyte();
 	ws_server.ping = readbyte() / 1000;
 
-	WeaponState_NoteGeneration(enc >> WEAPONINFO_GENERATION_SHIFT);
+	WeaponState_NoteGeneration(generation);
 	WeaponState_RecoverAxeChain();
 
 	/*
@@ -237,6 +242,20 @@ static float WeaponState_Ammo(float pool)
 	return ws_predicted.ammo[AMMO_NONE];
 }
 
+// What is left of it with the shots that are being replayed paid for. Only
+// nails and cells can go twice in a round trip.
+static float WeaponState_Left(float pool)
+{
+	float left = WeaponState_Ammo(pool);
+
+	if (pool == AMMO_NAILS)
+		left -= ws_predicted.nails_spent;
+	if (pool == AMMO_CELLS)
+		left -= ws_predicted.cells_spent;
+
+	return left;
+}
+
 // Whether the player could switch to this weapon: they have to be carrying it
 // and hold enough of what it fires.
 static float WeaponState_CanSelect(float idx)
@@ -244,7 +263,7 @@ static float WeaponState_CanSelect(float idx)
 	if (!(Player_Items() & weapons[idx].itemflag))
 		return FALSE;
 
-	return WeaponState_Ammo(weapons[idx].ammo) >= weapons[idx].ammo_min;
+	return WeaponState_Left(weapons[idx].ammo) >= weapons[idx].ammo_min;
 }
 
 enum
@@ -288,6 +307,28 @@ static float WeaponState_Cycle(float forward)
 	return 0;
 }
 
+static void WeaponState_Take(float idx)
+{
+	// the time its sound may be heard again at is kept, as on the server
+	if (Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+		Beam_Clear();
+
+	ws_predicted.weapon_index = idx;
+	WeaponState_Unschedule();
+	ws_predicted.frame = 0;
+}
+
+/*
+ * What they hold has run dry, and the server puts another weapon in the
+ * player's hands. It has said which with the last snapshot, for what they held
+ * then; if there is nothing left for that one either, it is left to its word.
+ */
+static void WeaponState_RunDry(void)
+{
+	if (WeaponState_CanSelect(ws_predicted.next_index))
+		WeaponState_Take(ws_predicted.next_index);
+}
+
 static float WeaponState_Switch(float impulse)
 {
 	float idx, hook;
@@ -325,13 +366,7 @@ static float WeaponState_Switch(float impulse)
 	if (ws_predicted.weapon_index == idx)
 		return SWITCH_APPLIED;
 
-	// the time its sound may be heard again at is kept, as on the server
-	if (Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
-		Beam_Clear();
-
-	ws_predicted.weapon_index = idx;
-	WeaponState_Unschedule();
-	ws_predicted.frame = 0;
+	WeaponState_Take(idx);
 	return SWITCH_APPLIED;
 }
 
@@ -491,28 +526,18 @@ static float WeaponState_FiredAs(float idx, float flags)
 	return idx;
 }
 
-/*
- * Whether the weapon has nothing left to fire. The server then fires nothing
- * and puts another weapon in the player's hands, which is left to its word; see
- * W_CheckNoAmmo. The shots still being replayed are counted as in
- * WeaponState_FiredAs. No other weapon fires twice in a round trip.
- */
+// Whether the weapon has nothing left to fire.
 static float WeaponState_Dry(float idx)
 {
 	float pool = weapons[idx].ammo;
-	float left = WeaponState_Ammo(pool);
 
-	// under water the lightning gun lets all of its cells go at once instead
-	if (pool == AMMO_CELLS && Move_Submerged())
-		return TRUE;
-	if (pool == AMMO_NONE)
-		return FALSE;
-	if (pool == AMMO_NAILS)
-		left -= ws_predicted.nails_spent;
-	if (pool == AMMO_CELLS)
-		left -= ws_predicted.cells_spent;
+	return pool != AMMO_NONE && WeaponState_Left(pool) < 1;
+}
 
-	return left < 1;
+// Under water the lightning gun lets all of its cells go at once instead.
+static float WeaponState_Discharges(float idx)
+{
+	return weapons[idx].itemflag == IT_LIGHTNING && Move_Submerged();
 }
 
 static void WeaponState_Enter(float a, float buttons)
@@ -561,11 +586,23 @@ static void WeaponState_Enter(float a, float buttons)
 		return;
 	}
 
-	if ((flags & ANIM_BRANCH) && WeaponState_Dry(idx))
+	if (flags & ANIM_BRANCH)
 	{
-		WeaponState_Unschedule();
-		ws_predicted.frame = 0;
-		return;
+		if (WeaponState_Discharges(idx))
+		{
+			WeaponState_Unschedule();
+			ws_predicted.frame = 0;
+			return;
+		}
+
+		if (WeaponState_Dry(idx))
+		{
+			WeaponState_Unschedule();
+			ws_predicted.frame = 0;
+			WeaponState_RunDry();
+			ws_predicted.attack_finished = ws_predicted.client_time + LG_ATTACK_TIME;	// and the nailguns'
+			return;
+		}
 	}
 
 	WeaponState_PlayEffects(WeaponState_FiredAs(idx, flags), a);
@@ -669,7 +706,7 @@ static void WeaponState_Attack(float buttons)
 		return;
 	}
 
-	if (WeaponState_Dry(idx))
+	if (WeaponState_Dry(idx) || WeaponState_Discharges(idx))
 		return;
 
 	// State 0 is where every weapon is entered: the idle state it returns to
@@ -737,6 +774,12 @@ static void WeaponState_Step(void)
 	 */
 	if (ws_predicted.client_time - respawn_clock < RESPAWN_GUARD)
 		return;
+
+	if (ws_predicted.client_time > ws_predicted.attack_finished
+		&& WeaponState_Dry(ws_predicted.weapon_index))
+	{
+		WeaponState_RunDry();
+	}
 
 	WeaponState_Think(input_buttons);
 

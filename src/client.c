@@ -1670,7 +1670,7 @@ qbool WeaponPrediction_SendEntity(int sendflags)
 
 	WriteFloat(MSG_CSQC, owner->attack_finished);
 	WriteFloat(MSG_CSQC, owner->client_nextthink);
-	WriteByte(MSG_CSQC, owner->client_thinkindex);
+	WriteByte(MSG_CSQC, (W_NextWeapon(owner) << WEAPONINFO_NEXT_SHIFT) | (int)owner->client_thinkindex);
 
 	WriteFloat(MSG_CSQC, owner->client_time);
 	WriteByte(MSG_CSQC, owner->s.v.weaponframe);

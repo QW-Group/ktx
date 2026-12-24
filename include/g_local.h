@@ -603,6 +603,7 @@ void SpectatorThink(void);
 // weapons.c
 extern int impulse;
 float W_BestWeapon(void);
+int W_NextWeapon(gedict_t *p);
 void W_Precache(void);
 void W_SetCurrentAmmo(void);
 void SpawnBlood(vec3_t, float);

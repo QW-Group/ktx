@@ -2630,6 +2630,62 @@ float W_BestWeapon(void)
 	return ((it & IT_AXE) ? IT_AXE : 0);
 }
 
+/*
+ * The weapon_index of what W_BestWeapon() will find once the weapon in hand has
+ * run dry, and with it all that fires the same ammo. It is for a client that
+ * predicts the change, which can not tell by itself: nobody is sent w_rank.
+ */
+int W_NextWeapon(gedict_t *p)
+{
+	gedict_t *oself = self;
+	float items = p->s.v.items;
+	int gone, best, index;
+
+	switch ((int)p->s.v.weapon)
+	{
+		case IT_SHOTGUN:
+		case IT_SUPER_SHOTGUN:
+			gone = IT_SHOTGUN | IT_SUPER_SHOTGUN;
+			break;
+
+		case IT_NAILGUN:
+		case IT_SUPER_NAILGUN:
+			gone = IT_NAILGUN | IT_SUPER_NAILGUN;
+			break;
+
+		case IT_GRENADE_LAUNCHER:
+		case IT_ROCKET_LAUNCHER:
+			gone = IT_GRENADE_LAUNCHER | IT_ROCKET_LAUNCHER;
+			break;
+
+		case IT_LIGHTNING:
+			gone = IT_LIGHTNING;
+			break;
+
+		default:
+			return 0;
+	}
+
+	self = p;
+	self->s.v.items = (int)items & ~gone;
+	best = W_BestWeapon();
+	self->s.v.items = items;
+	self = oself;
+
+	if (!best || (best == IT_AXE))
+	{
+		return best ? 1 : 0;
+	}
+
+	// the others are bits 0 to 6, and numbered from 2
+	for (index = 2; best > 1; best >>= 1)
+	{
+		index++;
+	}
+
+	return index;
+}
+
 int W_CheckNoAmmo(void)
 {
 	if (self->s.v.currentammo > 0)

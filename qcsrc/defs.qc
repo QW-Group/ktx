@@ -35,6 +35,9 @@ const float ENT_TELEPORT	= 6;
 // weapon state: one byte carries the respawn generation above the weapon index
 const float WEAPONINFO_WEAPON_MASK		= 0x0f;
 const float WEAPONINFO_GENERATION_SHIFT	= 4;
+// and one the next weapon above the scheduled state
+const float WEAPONINFO_THINK_MASK		= 0x0f;
+const float WEAPONINFO_NEXT_SHIFT		= 4;
 
 // projectile payload
 enumflags
