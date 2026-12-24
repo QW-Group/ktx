@@ -38,6 +38,7 @@ static float	base_have;			// one has arrived
 static float	base_frame;
 static float	base_flags;			// MOVEINFO_*
 static float	base_time;			// the server time it was sent at
+static float	base_moved;			// ... and that of the frame its movers were last moved in; see Move_ReplayBegin
 static vector	base_org;
 static vector	base_vel;
 static float	base_ride;			// the number of the mover of ours they stood on, or 0,
@@ -245,7 +246,7 @@ void Move_Parse(float isnew)
 	if (base_flags & MOVEINFO_RIDE)
 	{
 		base_ride = readshort();
-		base_rode = Read_Coords();
+		base_rode = Read_Floats();
 	}
 
 	if (base_flags & MOVEINFO_SCALE)
@@ -263,6 +264,7 @@ void Move_Parse(float isnew)
 	// The replay starts after the command this accounts for; see WeaponState_Parse.
 	base_frame = servercommandframe;
 	base_time = time;
+	base_moved = 0;
 	base_have = TRUE;
 
 	Teleport_Base(base_teleports, base_org, isnew);
@@ -467,9 +469,16 @@ void Move_ReplayBegin(float frame)
 	// A rider stays with theirs as it is drawn, so for them all stay there.
 	if (!(base_flags & MOVEINFO_RIDE))
 	{
+		// A packet can go out between two of the server's frames, with the
+		// movers still where the last one left them. That frame's time is the
+		// one it gives. By the time it was sent at, one that pushes the player
+		// would already be inside them, where the physics holds them fast.
+		if (!base_moved)
+			base_moved = servertime ? servertime : base_time;
+
 		sim_movers = TRUE;
 		sim_time = base_time;
-		Mover_PutAt(sim_time);
+		Mover_PutAt(base_moved);
 	}
 
 	// One the server has standing on a plat, a door or a train of ours is

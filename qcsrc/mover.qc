@@ -111,8 +111,8 @@ void Mover_Parse(float isnew)
 
 	if (sendflags & MOVER_MOVE)
 	{
-		self.mover_from = Read_Coords();
-		self.mover_to = Read_Coords();
+		self.mover_from = Read_Floats();
+		self.mover_to = Read_Floats();
 		self.mover_t0 = readfloat();
 		self.mover_t1 = readfloat();
 
@@ -155,10 +155,9 @@ static entity Mover_Numbered(float num)
  * them fast, or a little above one that sinks, where it has them fall; and a
  * rider would trail a train by a packet's worth of its way, more or less with
  * each packet. So they are brought on by as far as it has gone since, sideways
- * as well as up or down, and then set down on it, closer than the eighths of a
- * unit the server's coords come in. The replay moves them over the commands
- * the server has not run with it there, as the engine would with one the
- * server sent.
+ * as well as up or down, and then set down on it. The replay moves them over
+ * the commands the server has not run with it there, as the engine would with
+ * one the server sent.
  *
  * Where that would carry them into something, the server leaves them behind,
  * and they start where it had them. They are set down only onto one of ours
@@ -216,8 +215,7 @@ vector Mover_Seat(vector org, float ride, vector rode, entity pass)
 	if (trace_fraction == 1 || !trace_ent.is_mover)
 	{
 		// Stopped above where they were carried to, on a step or a ledge in the
-		// way. A unit above is still level: org comes in eighths, and a trace
-		// stops 1/32 short.
+		// way. A unit above is still level: a trace stops 1/32 short.
 		if (trace_endpos_z > at_z + 1)
 			return org;
 

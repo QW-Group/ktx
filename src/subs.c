@@ -138,12 +138,12 @@ static qbool SendEntity_Mover(int sendflags)
 
 		for (i = 0; i < 3; i++)
 		{
-			WriteCoord(MSG_CSQC, self->s.v.origin[i]);
+			WriteFloat(MSG_CSQC, self->s.v.origin[i]);
 		}
 
 		for (i = 0; i < 3; i++)
 		{
-			WriteCoord(MSG_CSQC, dest[i]);
+			WriteFloat(MSG_CSQC, dest[i]);
 		}
 
 		WriteFloat(MSG_CSQC, now);

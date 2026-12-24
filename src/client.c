@@ -1856,7 +1856,7 @@ static qbool MovePrediction_SendEntity(int sendflags)
 
 		for (i = 0; i < 3; i++)
 		{
-			WriteCoord(MSG_CSQC, ride->s.v.origin[i]);
+			WriteFloat(MSG_CSQC, ride->s.v.origin[i]);
 		}
 	}
 
