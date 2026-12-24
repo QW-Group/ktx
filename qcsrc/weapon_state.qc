@@ -865,6 +865,8 @@ void WeaponState_Replay(void)
 // we have nothing trustworthy to show.
 static float WeaponState_Visible(void)
 {
+	float shown = cvar("r_drawviewmodel");
+
 	if (!Pred_WeaponEnabled())
 		return FALSE;
 	if (!ws_have_state || ws_stale)
@@ -877,10 +879,13 @@ static float WeaponState_Visible(void)
 		return FALSE;
 	if (Weapon_ItemFlag(ws_presented.weapon_index) == IT_HOOK && !Hook_Predictable())
 		return FALSE;
-	if (!cvar("r_drawviewmodel"))
+	if (!shown || (engine_is_ezquake && shown == 2 && cvar("fov") > 90))
 		return FALSE;
-	if ((Player_Items() & IT_INVISIBILITY) && !cvar("r_drawviewmodelinvis"))
+	if ((Player_Items() & IT_INVISIBILITY)
+		&& !cvar(engine_is_ezquake ? "r_drawviewmodel_invisible" : "r_drawviewmodelinvis"))
+	{
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -888,7 +893,7 @@ static float WeaponState_Visible(void)
 // Returns true when we are drawing the gun ourselves.
 float WeaponState_Present(void)
 {
-	float mdl, pose;
+	float mdl, pose, items;
 
 	if (!WeaponState_Visible())
 	{
@@ -929,6 +934,15 @@ float WeaponState_Present(void)
 	viewweapon.origin = [cvar("cl_gunz"), -cvar("cl_gunx"), -cvar("cl_guny")];
 	viewweapon.angles = [cvar("cl_gunanglex"), cvar("cl_gunangley"),
 	                     cvar("cl_gunanglez")];
+
+	// ezQuake tints its own gun by the powerups; its effect bits are the server's
+	if (engine_is_ezquake)
+	{
+		items = Player_Items();
+		viewweapon.effects = ((items & IT_QUAD) ? SVEF_BLUE : 0)
+			| ((items & IT_INVULNERABILITY) ? SVEF_RED : 0)
+			| ((items & IT_SUIT) ? SVEF_GREEN : 0);
+	}
 
 	addentity(viewweapon);
 	return TRUE;
