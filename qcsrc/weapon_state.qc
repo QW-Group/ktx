@@ -279,7 +279,7 @@ static float WeaponState_Cycle(float forward)
 		if (forward)
 			idx = (idx == 1) ? 9 : (idx == 9) ? 2 : (idx == 8) ? 1 : idx + 1;
 		else
-			idx = (idx == 2) ? 9 : (idx == 9) ? 1 : (idx == 1) ? 8 : idx - 1;
+			idx = (idx == 2) ? 9 : (idx == 9) ? 1 : (idx <= 1) ? 8 : idx - 1;
 
 		if (WeaponState_CanSelect(idx))
 			return idx;
