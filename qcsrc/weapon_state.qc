@@ -531,6 +531,9 @@ static float WeaponState_Dry(float idx)
 {
 	float pool = weapons[idx].ammo;
 
+	if (weapons[idx].itemflag == IT_GRENADE_LAUNCHER && (ws_predicted.predflags & PRDFL_NOGRENADES))
+		return TRUE;
+
 	return pool != AMMO_NONE && WeaponState_Left(pool) < 1;
 }
 

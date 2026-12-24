@@ -103,7 +103,8 @@ enumflags
 {
 	PRDFL_MIDAIR,
 	PRDFL_COILGUN,
-	PRDFL_YAWNMODE
+	PRDFL_YAWNMODE,
+	PRDFL_NOGRENADES	// all fired, where they are counted apart from the rockets
 };
 
 // Not a flag: the server sends this as the whole byte to disable prediction.

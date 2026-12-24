@@ -4998,6 +4998,13 @@ void PlayerPostThink(void)
 		self->client_predflags = (int)self->client_predflags | PRDFL_YAWNMODE;
 	}
 
+	// Clan arena counts grenades apart, and only the rockets are sent. Before
+	// the match there is no counting, and nobody runs out.
+	if (isCA() && (match_in_progress == 2) && !self->ca_ammo_grenades)
+	{
+		self->client_predflags = (int)self->client_predflags | PRDFL_NOGRENADES;
+	}
+
 	// Instagib retimes the shotgun by its mode, and with custom models also
 	// replaces its model and sound. The flag says none of that, so a predicting
 	// client stands aside.

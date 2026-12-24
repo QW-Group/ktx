@@ -2656,6 +2656,11 @@ int W_NextWeapon(gedict_t *p)
 		case IT_GRENADE_LAUNCHER:
 		case IT_ROCKET_LAUNCHER:
 			gone = IT_GRENADE_LAUNCHER | IT_ROCKET_LAUNCHER;
+			if (isCA() && (p->s.v.weapon == IT_GRENADE_LAUNCHER))
+			{
+				gone = IT_GRENADE_LAUNCHER; // the rockets are counted apart
+			}
+
 			break;
 
 		case IT_LIGHTNING:
