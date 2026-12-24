@@ -495,6 +495,12 @@ vector Move_Origin(void)
 	return sim.origin;
 }
 
+// Whether that is in water to the waist, the server's waterlevel above 1.
+float Move_Submerged(void)
+{
+	return sim_running && pointcontents(sim.origin + '0 0 4') <= CONTENT_WATER;
+}
+
 vector Move_Velocity(void)
 {
 	return sim.velocity;

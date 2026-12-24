@@ -502,6 +502,9 @@ static float WeaponState_Dry(float idx)
 	float pool = weapons[idx].ammo;
 	float left = WeaponState_Ammo(pool);
 
+	// under water the lightning gun lets all of its cells go at once instead
+	if (pool == AMMO_CELLS && Move_Submerged())
+		return TRUE;
 	if (pool == AMMO_NONE)
 		return FALSE;
 	if (pool == AMMO_NAILS)
