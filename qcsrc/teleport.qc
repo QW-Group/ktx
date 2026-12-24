@@ -131,7 +131,9 @@ static void Teleport_Show(vector from, vector exit)
 	te_teleport(echo_from);
 	te_teleport(echo_fog);
 	pointsound(from, Teleport_Sample(), 1, ATTN_NORM);
-	pointsound(exit, Teleport_Sample(), 1, ATTN_NORM);
+	// from the player: the engine still hears from the other end, and drops what
+	// is out of earshot there
+	sound(viewweapon, CHAN_VOICE, Teleport_Sample(), 1, ATTN_NONE);
 }
 
 /*

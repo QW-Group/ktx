@@ -590,7 +590,8 @@ static void Move_Footing(float frame, float jumped)
 /*
  * The player's movement over this command, which the input_* globals hold. One
  * the server will see as it is here takes them through a teleporter it leaves
- * them in; the one still being put together may yet end somewhere else.
+ * them in; the one still being put together, as FTE's newest is, may yet end
+ * somewhere else.
  */
 void Move_Step(float frame)
 {
@@ -614,7 +615,7 @@ void Move_Step(float frame)
 
 		runstandardplayerphysics(sim);
 
-		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))
+		if ((frame < clientcommandframe || engine_is_ezquake) && !(base_flags & MOVEINFO_NOTELEPORT))
 			sim_teleported = Teleport_Take(sim);
 
 		// nothing is drawn off across a teleporter
