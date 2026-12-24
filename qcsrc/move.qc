@@ -236,8 +236,8 @@ void Move_Parse(float isnew)
 	base_flags = readbyte();
 	base_teleports = readbyte();
 	base_waterjump = readshort() / 1000;
-	base_org = Read_Coords();
-	base_vel = Read_Coords();
+	base_org = Read_Floats();
+	base_vel = Read_Floats();
 	base_ride = 0;
 	base_kick_scale = 1;
 

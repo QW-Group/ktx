@@ -1842,14 +1842,19 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	// what is left of a jump out of water, in ms: the engine keeps it in teleport_time
 	WriteShort(MSG_CSQC, (int)bound(0, owner->s.v.teleport_time * 1000 + 0.5, 32767));
 
+	/*
+	 * As the server has them, not rounded as coordinates are. Against the edge of
+	 * a pool an eighth of a unit is enough for the replay to take another way
+	 * round it than the server did.
+	 */
 	for (i = 0; i < 3; i++)
 	{
-		WriteCoord(MSG_CSQC, owner->s.v.origin[i]);
+		WriteFloat(MSG_CSQC, owner->s.v.origin[i]);
 	}
 
 	for (i = 0; i < 3; i++)
 	{
-		WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+		WriteFloat(MSG_CSQC, owner->s.v.velocity[i]);
 	}
 
 	if (flags & MOVEINFO_RIDE)
