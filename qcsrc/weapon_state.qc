@@ -31,6 +31,8 @@ static float	lg_twidth;			// lightning sound may retrigger from this client_time
 
 // The view model interpolates between two poses; this stamps the swap.
 static float	vw_lerptime;
+static float	vw_resttime;		// until when a blend to rest may still show
+static float	vw_preselected;		// the engine drew the gun last
 
 /*
  * Replay walks the same input frames again every time we draw, so a one-shot
@@ -69,6 +71,7 @@ void WeaponState_Reset(void)
 	last_sound_clock = -1;
 	last_projectile_clock = -1;
 	vw_lerptime = 0;
+	vw_resttime = 0;
 }
 
 // The lightning gun owns two pieces of state outside the snapshot: its sound
@@ -207,7 +210,10 @@ void WeaponState_Parse(float isnew)
 	Move_Clock(ws_state_frame, ws_server.client_time, respawn_clock);
 
 	if (isnew)
+	{
 		vw_lerptime = 0;
+		vw_resttime = 0;
+	}
 }
 
 // ==========================================================================
@@ -846,18 +852,27 @@ static float WeaponState_Visible(void)
 	return TRUE;
 }
 
+static float WeaponState_Preselecting(void)
+{
+	return cvar("cl_weaponpreselect") && cvar("r_viewpreselgun");
+}
+
 /*
  * Between shots the engine shows the gun picked with cl_weaponpreselect, for
  * those who set r_viewpreselgun, and only it knows which that is. It is left to
- * draw once the server's gun is at rest too: the engine animates by the
- * server's frame, and would show the end of our last shot over again.
+ * draw once the server's gun is at rest too, and has been for as long as a blend
+ * takes: the engine animates by the server's frame, and would show the end of
+ * our last shot over again.
  */
 static float WeaponState_EnginePreselects(void)
 {
 	if (ws_presented.frame || ws_server.frame)
+		vw_resttime = cltime + 1 / VIEWMODEL_BLEND_RATE;
+
+	if (cltime <= vw_resttime)
 		return FALSE;
 
-	return cvar("cl_weaponpreselect") && cvar("r_viewpreselgun");
+	return WeaponState_Preselecting();
 }
 
 // Returns true when we are drawing the gun ourselves.
@@ -865,14 +880,27 @@ float WeaponState_Present(void)
 {
 	float mdl, pose;
 
-	if (!WeaponState_Visible() || WeaponState_EnginePreselects())
+	if (!WeaponState_Visible())
 	{
 		viewweapon.modelindex = 0;
+		vw_preselected = FALSE;
+		return FALSE;
+	}
+
+	if (WeaponState_EnginePreselects())
+	{
+		viewweapon.modelindex = 0;
+		vw_preselected = TRUE;
 		return FALSE;
 	}
 
 	mdl = Weapon_ModelIndex(ws_presented.weapon_index);
 	pose = ws_presented.frame;
+
+	// Until the engine takes over, the gun that fired stays up: the one in hand
+	// may be another by now, put there by cl_weaponhide, and is not to be seen.
+	if (!pose && viewweapon.modelindex && WeaponState_Preselecting())
+		mdl = viewweapon.modelindex;
 
 	if (!mdl)
 	{
@@ -880,12 +908,13 @@ float WeaponState_Present(void)
 		return FALSE;
 	}
 
-	// Start a new blend whenever the pose changes.
+	// Start a new blend whenever the pose changes. A gun the engine has been
+	// showing was at rest.
 	if (viewweapon.modelindex != mdl)
 	{
 		viewweapon.modelindex = mdl;
 		viewweapon.frame = pose;
-		viewweapon.frame2 = pose;
+		viewweapon.frame2 = vw_preselected ? 0 : pose;
 		vw_lerptime = cltime;
 	}
 	else if (viewweapon.frame != pose)
@@ -895,6 +924,7 @@ float WeaponState_Present(void)
 		vw_lerptime = cltime;
 	}
 
+	vw_preselected = FALSE;
 	viewweapon.lerpfrac = bound(0, 1 - (cltime - vw_lerptime) * VIEWMODEL_BLEND_RATE, 1);
 
 	/*
