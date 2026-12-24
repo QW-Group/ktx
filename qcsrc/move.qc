@@ -601,8 +601,12 @@ void Move_Step(float frame)
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
 
 		// a jump the server discards: the 270 it adds leaves them with no speed upwards
+		// and its engine takes the button for one held since before; see SV_RunCmd
 		if (guarded && (input_buttons & BUTTON_JUMP))
+		{
 			sim.velocity_z = -270;
+			sim.pmove_flags = sim.pmove_flags | PMF_JUMP_HELD;
+		}
 
 		runstandardplayerphysics(sim);
 
