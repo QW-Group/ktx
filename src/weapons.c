@@ -159,7 +159,8 @@ qbool SendEntity_Projectile(int sendflags)
 			WriteCoord(MSG_CSQC, self->s.v.velocity[2]);
 		}
 
-		WriteFloat(MSG_CSQC, g_globalvars.time);
+		// the time that is the place of, not that of sending; see SendEntity_Mover()
+		WriteFloat(MSG_CSQC, mover_frame_time);
 	}
 
 	if (sendflags & PROJECTILE_MODEL)

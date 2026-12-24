@@ -524,6 +524,7 @@ void SetMovedir(void);
 void InitTrigger(void);
 void HandOffMover(gedict_t *mover);
 qbool MoverHandedOff(gedict_t *mover);
+extern float mover_frame_time;
 void MoverChanged(gedict_t *mover);
 void UpdateMoverSendNeeded(void);
 extern gedict_t *activator;

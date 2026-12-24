@@ -352,12 +352,11 @@ static entity	fuse_runner;	// a grenade is run on to its fuse in this, not in th
  * and runs it in the first frame whose time is no more than that frame's
  * length short of the think's. So the grenade goes off where the frame before
  * that one left it, and it is run on here a whole frame at a time to there;
- * most often that is where the latest sample has it. A sample is sent after a
- * frame has moved the grenade, stamped with the server's time as it is sent,
- * which is taken for the frame's own, though it can be up to a frame later.
- * The frames are taken to be as long as the last two samples are apart, and
- * SERVER_FRAME long where that is not a frame's length. A frame out puts the
- * grenade out by as far as it goes in one, which is nothing once it is at rest.
+ * most often that is where the latest sample has it. A sample is stamped with
+ * the time of the frame that moved the grenade there. The frames are taken to
+ * be as long as the last two samples are apart, and SERVER_FRAME long where
+ * that is not a frame's length. A frame out puts the grenade out by as far as
+ * it goes in one, which is nothing once it is at rest.
  */
 vector Projectile_FuseOrigin(entity e)
 {
