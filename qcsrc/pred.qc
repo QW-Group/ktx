@@ -75,12 +75,14 @@ static float	origin_hist_frame[PRED_BACKUP];
 static float	origin_hist_time[PRED_BACKUP];	// the server time shown as the frame was first seen
 static float	round_trip;		// how much later than that the server had run the last one it ran
 
+float Mover_Time(void);	// from mover.qc
+
 void Pred_RecordOrigin(void)
 {
 	float slot = clientcommandframe & PRED_MASK;
 
 	if (origin_hist_frame[slot] != clientcommandframe)
-		origin_hist_time[slot] = time;
+		origin_hist_time[slot] = Mover_Time();
 
 	// with what the replay moved the player by on the last frame; see move.qc
 	origin_hist[slot] = pmove_org + move_view_shift;
@@ -119,7 +121,7 @@ float Pred_SinceRun(float f)
 	if (origin_hist_frame[slot] != f)
 		return (clientcommandframe - f) * input_timelength - round_trip;
 
-	return time - origin_hist_time[slot] - round_trip;
+	return Mover_Time() - origin_hist_time[slot] - round_trip;
 }
 
 // ==========================================================================

@@ -23,6 +23,8 @@ enum
 
 .float	proj_kind;
 
+float Mover_Time(void);	// from mover.qc
+
 /*
  * The sample a straight-line projectile is extrapolated from: the last position
  * the server reported, or for one of ours, the muzzle it left. Grenades bounce,
@@ -34,11 +36,10 @@ enum
  * The server time that position is for, as stamped by the server.
  *
  * This relies on the accurate-timings protocol extension, which makes `time`
- * run on the server's clock. `time` is interpolated between the last two
- * server frames, so a fresh update is stamped slightly ahead of it and the
- * interval since the sample is negative for a moment. That is left as it is:
- * the projectile is drawn just short of the sample, in step with every other
- * entity the engine interpolates.
+ * run on the server's clock. That moves with when each packet turns up, and a
+ * rocket goes a unit in every millisecond of it, so projectiles go by the even
+ * clock the movers go by, Mover_Time. A fresh update can be stamped slightly
+ * ahead of it, and the interval since the sample is negative for a moment.
  */
 .float	s_time;
 .float	s_time_before;	// ... and the sample's before it, which says how long a server frame is
@@ -296,7 +297,7 @@ static void Projectile_Bounce(entity e, float dt, float spin)
 }
 
 /*
- * Take a grenade back along its arc, for a sample stamped ahead of `time`.
+ * Take a grenade back along its arc, for a sample stamped ahead of the present.
  * dt is negative. The step is at most a server frame, so it is one straight
  * move with no bounce; the trace only keeps it out of the world.
  */
@@ -316,9 +317,10 @@ static void Projectile_Rewind(entity e, float dt)
 // Bring the grenade simulation to the present.
 static void Projectile_Advance(float spin)
 {
-	float dt = time - self.sim_time;
+	float now = Mover_Time();
+	float dt = now - self.sim_time;
 
-	self.sim_time = time;
+	self.sim_time = now;
 
 	if (dt > 0)
 		Projectile_Bounce(self, dt, spin);
@@ -470,7 +472,7 @@ static void Projectile_RocketLight(void)
 // Where a straight-line projectile is now, carried on from its last sample.
 static vector Projectile_LinearOrigin(entity e)
 {
-	return e.s_origin + e.s_velocity * (time - e.s_time);
+	return e.s_origin + e.s_velocity * (Mover_Time() - e.s_time);
 }
 
 // Ease out whatever disagreement was left when we took over a prediction.
@@ -497,7 +499,7 @@ static float Projectile_MoveLocal(void)
 	vector org;
 
 	// A prediction only has to last until the server's copy could arrive.
-	if (time >= self.endtime)
+	if (Mover_Time() >= self.endtime)
 	{
 		if (autocvar_cl_predict_debug)
 			print("proj: local expired unclaimed\n");
@@ -716,7 +718,7 @@ static float Projectile_Predraw(void)
 		self.debug_count++;
 		print(sprintf("proj: %s #%g at %s age %g\n",
 		              self.is_local ? "local" : "server",
-		              self.entnum, vtos(self.origin), time - self.s_time));
+		              self.entnum, vtos(self.origin), Mover_Time() - self.s_time));
 	}
 
 	// Our own projectile starts at the eye, where drawing it only flickers, so
@@ -848,7 +850,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	 * It lasts until the server's copy can arrive, and no longer: no player
 	 * stops it, so one that has hit a player flies on until it gives up.
 	 */
-	proj.endtime = time + max(Projectile_RoundTrip(ping) + TRAIL_PERIOD, LOCAL_MIN_LIFETIME);
+	proj.endtime = Mover_Time() + max(Projectile_RoundTrip(ping) + TRAIL_PERIOD, LOCAL_MIN_LIFETIME);
 
 	/*
 	 * The server advances the shot by our latency as it fires it, up to a
@@ -861,7 +863,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 
 	// The server advances a newly spawned missile by one frame before anyone
 	// sees it, so it left the muzzle that long ago.
-	proj.s_time = time - NEWMIS_STEP - late;
+	proj.s_time = Mover_Time() - NEWMIS_STEP - late;
 
 	Projectile_Classify(proj);
 
@@ -869,7 +871,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	{
 		proj.sim_origin = org;
 		proj.sim_angles = proj.angles;
-		proj.sim_time = time - late;
+		proj.sim_time = Mover_Time() - late;
 		proj.angle_time = cltime;
 
 		// Match that step so the arcs line up.
@@ -908,8 +910,9 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 // Hand-off
 // ==========================================================================
 
-// Where one of ours is now, which is further on than it was last drawn.
-static vector Projectile_LocalOrigin(entity e)
+// Where it is now, which is neither where it was last drawn nor where the
+// server's packet has it.
+static vector Projectile_OriginNow(entity e)
 {
 	entity oself = self;
 
@@ -943,10 +946,10 @@ static void Projectile_TakeOver(entity server_proj, vector server_origin)
 			continue;
 		if (e.modelindex != server_proj.modelindex)
 			continue;
-		if (time > e.endtime + 0.1)
+		if (Mover_Time() > e.endtime + 0.1)
 			continue;
 
-		local_org = Projectile_LocalOrigin(e);
+		local_org = Projectile_OriginNow(e);
 		diff = server_origin - local_org;
 		dist = vlen(diff);
 
@@ -1125,9 +1128,7 @@ void Projectile_Parse(float isnew)
 		              self.entnum, self.modelindex, self.owner_num));
 	}
 
-	here = (self.proj_kind == PROJ_GRENADE)
-		? self.s_origin
-		: Projectile_LinearOrigin(self);
+	here = Projectile_OriginNow(self);
 
 	setorigin(self, here);
 
