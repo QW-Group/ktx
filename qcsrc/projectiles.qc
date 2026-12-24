@@ -758,6 +758,10 @@ static float Projectile_Predraw(void)
 // Local (predicted) projectiles
 // ==========================================================================
 
+// from move.qc
+float Move_Running(void);
+vector Move_Origin(void);
+
 /*
  * Where the shot an animation state fires leaves from, for a player at org,
  * and how fast it goes, as the server works them out. The input_* globals hold
@@ -824,7 +828,9 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	if (weapons[widx].anim[a].proj_model == "")
 		return FALSE;
 
-	org = Projectile_Muzzle(widx, a, predflags, Pred_OriginForFrame(frame));
+	// from where the command left the player, as on the server; see Knock_Shot
+	org = Move_Running() ? Move_Origin() : Pred_OriginForFrame(frame);
+	org = Projectile_Muzzle(widx, a, predflags, org);
 	vel = Projectile_LaunchVelocity(widx, a, predflags);
 
 	proj = spawn();
@@ -873,6 +879,16 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 		// Extrapolated from the muzzle rather than simulated.
 		proj.s_origin = org;
 		proj.s_velocity = vel;
+
+		// what stands in the way of that step stops it on the server too
+		traceline(org, org + vel * NEWMIS_STEP, MOVE_NOMONSTERS, proj);
+
+		if (trace_startsolid || trace_fraction < 1)
+		{
+			remove(proj);
+			return TRUE;
+		}
+
 		org += vel * NEWMIS_STEP;
 	}
 
