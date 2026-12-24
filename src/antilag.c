@@ -92,31 +92,17 @@ float antilag_current_ping_msec(gedict_t *e)
 	return atof(ezinfokey(e, "ping"));
 }
 
-static void antilag_mark_projectile_runtime(gedict_t *e)
-{
-	if (HAVEEXTENSION(G_SKIPENTITYPHYSICS))
-	{
-		trap_SkipEntityPhysics(NUM_FOR_EDICT(e));
-	}
-}
-
 /*
  * How long the first push of a new projectile lasts.
  *
  * The engine gives a new missile 0.05 s of flight, and the catch-up does that
- * itself. With SkipEntityPhysics the engine then leaves the projectile alone
- * for the rest of the frame. Without it, this frame's physics pass still moves
- * the projectile, by the time since the last pass, so that much of the push is
- * left for the engine to do.
+ * itself. The next physics pass, in this frame or a later one, moves the
+ * projectile by all the time since the last pass, also by what was before the
+ * shot, so that much of the push is left for the engine to do.
  */
 static float antilag_newmis_time(void)
 {
 	float pending, maxtic;
-
-	if (HAVEEXTENSION(G_SKIPENTITYPHYSICS))
-	{
-		return ANTILAG_NEWMIS_TIME;
-	}
 
 	pending = max(0, g_globalvars.time - antilag_physics_time);
 
@@ -938,7 +924,6 @@ void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
 	}
 
 	oself = self;
-	antilag_mark_projectile_runtime(e);
 
 	step_time = min(cvar("sv_mintic"), ms);
 	if (step_time * VectorLength(e->s.v.velocity) > ANTILAG_PROJ_STEP)
@@ -1057,7 +1042,6 @@ void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e)
 	}
 
 	oself = self;
-	antilag_mark_projectile_runtime(e);
 	self = e;
 
 	step_time = min(cvar("sv_mintic"), ms);
