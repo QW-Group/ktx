@@ -846,12 +846,26 @@ static float WeaponState_Visible(void)
 	return TRUE;
 }
 
+/*
+ * Between shots the engine shows the gun picked with cl_weaponpreselect, for
+ * those who set r_viewpreselgun, and only it knows which that is. It is left to
+ * draw once the server's gun is at rest too: the engine animates by the
+ * server's frame, and would show the end of our last shot over again.
+ */
+static float WeaponState_EnginePreselects(void)
+{
+	if (ws_presented.frame || ws_server.frame)
+		return FALSE;
+
+	return cvar("cl_weaponpreselect") && cvar("r_viewpreselgun");
+}
+
 // Returns true when we are drawing the gun ourselves.
 float WeaponState_Present(void)
 {
 	float mdl, pose;
 
-	if (!WeaponState_Visible())
+	if (!WeaponState_Visible() || WeaponState_EnginePreselects())
 	{
 		viewweapon.modelindex = 0;
 		return FALSE;
