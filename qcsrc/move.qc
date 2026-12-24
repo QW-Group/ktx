@@ -638,7 +638,7 @@ void Move_Step(float frame)
 		}
 
 		// a jump the server discards makes no sound there either
-		if (frame < clientcommandframe)
+		if (frame < clientcommandframe || engine_is_ezquake)
 			Move_Footing(frame, !guarded && !held && (sim.pmove_flags & PMF_JUMP_HELD), pushed);
 
 		smooth_span += input_timelength;
