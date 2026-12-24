@@ -266,19 +266,42 @@ static float WeaponState_HookInHand(void)
 	return Weapon_ItemFlag(ws_predicted.weapon_index) == IT_HOOK;
 }
 
+/*
+ * The next weapon the player can use, or the one before; see
+ * CycleWeaponCommand. The hook is between the axe and the shotgun.
+ */
+static float WeaponState_Cycle(float forward)
+{
+	float idx = ws_predicted.weapon_index;
+
+	for (float i = 1; i < weapons.length; i++)
+	{
+		if (forward)
+			idx = (idx == 1) ? 9 : (idx == 9) ? 2 : (idx == 8) ? 1 : idx + 1;
+		else
+			idx = (idx == 2) ? 9 : (idx == 9) ? 1 : (idx == 1) ? 8 : idx - 1;
+
+		if (WeaponState_CanSelect(idx))
+			return idx;
+	}
+
+	return 0;
+}
+
 static float WeaponState_Switch(float impulse)
 {
 	float idx, hook;
+	float cycle = (impulse == 10 || impulse == 12);
 
 	// The server refuses to switch until the current animation finishes, and
-	// remembers the impulse until then.
-	if (ws_predicted.client_time < ws_predicted.attack_finished)
+	// remembers the impulse until then. Only the hook can be had at once.
+	if (ws_predicted.client_time < ws_predicted.attack_finished && impulse != 22)
 		return SWITCH_BLOCKED;
 
-	idx = Weapon_ForImpulse(impulse);
+	idx = cycle ? WeaponState_Cycle(impulse == 10) : Weapon_ForImpulse(impulse);
 
 	// In CTF, choosing the axe with the axe in hand chooses the hook.
-	if (idx && weapons[idx].itemflag == IT_AXE
+	if (!cycle && idx && weapons[idx].itemflag == IT_AXE
 		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_AXE)
 	{
 		hook = Weapon_ForItem(IT_HOOK);
@@ -286,7 +309,7 @@ static float WeaponState_Switch(float impulse)
 		if (hook && WeaponState_CanSelect(hook))
 			idx = hook;
 	}
-	else if (idx && weapons[idx].itemflag == IT_HOOK && !WeaponState_HookInHand())
+	else if (!cycle && idx && weapons[idx].itemflag == IT_HOOK && !WeaponState_HookInHand())
 	{
 		// Asking for the hook by name with another weapon in hand calls back
 		// one that is out, before the server looks at whether it is carried.
