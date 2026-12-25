@@ -225,7 +225,7 @@ static qbool TookSpecific(gedict_t *client, unsigned long flag, int specific)
 
 static qbool NEED(unsigned long player_flags, unsigned long flags)
 {
-	return (player_flags & flags);
+	return (player_flags & flags) != 0;
 }
 
 static qbool HAVE_POWERUP(gedict_t *client)
