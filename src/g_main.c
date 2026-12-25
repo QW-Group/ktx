@@ -38,6 +38,11 @@
  */
 void initialise_spawned_ent(gedict_t *ent);
 
+#ifndef Q3_VM
+_Static_assert(MAX_EDICTS - 1 <= INT_MAX / sizeof(gedict_t),
+			   "EDICT_TO_PROG offset must fit in an int");
+#endif
+
 gedict_t g_edicts[MAX_EDICTS];	//768
 gedict_t *world = g_edicts;
 gedict_t *self, *other;

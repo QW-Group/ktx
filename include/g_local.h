@@ -148,7 +148,7 @@ extern int timelimit, fraglimit, teamplay, deathmatch, framecount, coop, skill;
 extern int sv_extensions;
 //extern float	rj;
 
-#define	EDICT_TO_PROG(e) ((byte *)(e) - (byte *)g_edicts)
+#define	EDICT_TO_PROG(e) ((int)((byte *)(e) - (byte *)g_edicts))
 #define PROG_TO_EDICT(e) ((gedict_t *)((byte *)g_edicts + (e)))
 
 void G_Printf(const char *fmt, ...) PRINTF_FUNC(1);
