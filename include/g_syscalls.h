@@ -23,7 +23,7 @@
  *  $Id$
  */
 
-intptr_t trap_GetApiVersion(void);
+int trap_GetApiVersion(void);
 qbool trap_GetEntityToken(char *token, intptr_t size);
 void trap_DPrintf(const char *fmt);
 void trap_conprint(const char *fmt);
@@ -66,12 +66,12 @@ float trap_cvar(const char *var);
 void trap_cvar_string(const char *var, char *buffer, intptr_t bufsize);
 void trap_cvar_set(const char *var, const char *val);
 void trap_cvar_set_float(const char *var, float val);
-intptr_t trap_droptofloor(intptr_t edn);
-intptr_t trap_walkmove(intptr_t edn, float yaw, float dist);
+int trap_droptofloor(intptr_t edn);
+int trap_walkmove(intptr_t edn, float yaw, float dist);
 void trap_lightstyle(intptr_t style, char *val);
-intptr_t trap_checkbottom(intptr_t edn);
-intptr_t trap_pointcontents(float origin_x, float origin_y, float origin_z);
-intptr_t trap_nextent(intptr_t n);
+int trap_checkbottom(intptr_t edn);
+int trap_pointcontents(float origin_x, float origin_y, float origin_z);
+int trap_nextent(intptr_t n);
 gedict_t* trap_nextclient(gedict_t *ent);
 //intptr_t 	trap_find( intptr_t n,intptr_t fofs, char*str );
 gedict_t* trap_find(gedict_t *ent, intptr_t fofs, char *str);
@@ -96,7 +96,7 @@ void trap_WriteString(intptr_t to, char *data);
 void trap_WriteEntity(intptr_t to, intptr_t edn);
 void trap_FlushSignon(void);
 void trap_disableupdates(intptr_t edn, float time);
-intptr_t trap_CmdArgc(void);
+int trap_CmdArgc(void);
 void trap_CmdArgv(intptr_t arg, char *valbuff, intptr_t sizebuff);
 void trap_CmdArgs(char *valbuff, intptr_t sizebuff);
 void trap_CmdTokenize(char *str);
@@ -106,7 +106,7 @@ void trap_TraceCapsule(float v1_x, float v1_y, float v1_z, float v2_x, float v2_
 
 intptr_t trap_FS_OpenFile(char *name, fileHandle_t *handle, fsMode_t fmode);
 void trap_FS_CloseFile(fileHandle_t handle);
-intptr_t trap_FS_ReadFile(char *dest, intptr_t quantity, fileHandle_t handle);
+int trap_FS_ReadFile(char *dest, intptr_t quantity, fileHandle_t handle);
 intptr_t trap_FS_WriteFile(char *src, intptr_t quantity, fileHandle_t handle);
 intptr_t trap_FS_SeekFile(fileHandle_t handle, intptr_t offset, intptr_t type);
 intptr_t trap_FS_TellFile(fileHandle_t handle);
@@ -115,7 +115,7 @@ intptr_t trap_FS_TellFile(fileHandle_t handle);
 #define FILELIST_WITH_PATH		(1<<1) // include path to file
 #define FILELIST_WITH_EXT		(1<<2) // include extension of file
 
-intptr_t trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
+int trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
 								intptr_t bufsize, intptr_t flags);
 
 intptr_t trap_Map_Extension(const char *ext_name, intptr_t mapto);
@@ -125,7 +125,7 @@ intptr_t trap_Map_Extension(const char *ext_name, intptr_t mapto);
  -2	cannot map
  */
 
-intptr_t trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const char *skin);
+int trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const char *skin);
 intptr_t trap_RemoveBot(intptr_t edn);
 intptr_t trap_SetBotUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags);
 intptr_t trap_SetBotCMD(intptr_t edn, intptr_t msec, float angles_x, float angles_y, float angles_z,
@@ -142,7 +142,7 @@ void trap_makevectors(float *v);
 
 intptr_t trap_SetUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags);
 
-intptr_t trap_movetogoal(float dist);
+int trap_movetogoal(float dist);
 
 void trap_VisibleTo(intptr_t viewer, intptr_t first, intptr_t len, byte *visible);
 

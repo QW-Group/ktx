@@ -55,9 +55,9 @@ static intptr_t PASSFLOAT(float x)
 	return rc._int;
 }
 
-intptr_t trap_GetApiVersion(void)
+int trap_GetApiVersion(void)
 {
-	return syscall(G_GETAPIVERSION);
+	return (int)syscall(G_GETAPIVERSION);
 }
 
 qbool trap_GetEntityToken(char *token, intptr_t size)
@@ -207,19 +207,19 @@ void trap_cvar_set_float(const char *var, float val)
 	syscall(G_CVAR_SET_FLOAT, (intptr_t) var, PASSFLOAT(val));
 }
 
-intptr_t trap_droptofloor(intptr_t edn)
+int trap_droptofloor(intptr_t edn)
 {
-	return syscall(G_DROPTOFLOOR, edn);
+	return (int)syscall(G_DROPTOFLOOR, edn);
 }
 
-intptr_t trap_walkmove(intptr_t edn, float yaw, float dist)
+int trap_walkmove(intptr_t edn, float yaw, float dist)
 {
-	return syscall(G_WALKMOVE, edn, PASSFLOAT(yaw), PASSFLOAT(dist));
+	return (int)syscall(G_WALKMOVE, edn, PASSFLOAT(yaw), PASSFLOAT(dist));
 }
 
-intptr_t trap_movetogoal(float dist)
+int trap_movetogoal(float dist)
 {
-	return syscall(G_MOVETOGOAL, PASSFLOAT(dist));
+	return (int)syscall(G_MOVETOGOAL, PASSFLOAT(dist));
 }
 
 void trap_lightstyle(intptr_t style, char *val)
@@ -227,19 +227,19 @@ void trap_lightstyle(intptr_t style, char *val)
 	syscall(G_LIGHTSTYLE, style, (intptr_t) val);
 }
 
-intptr_t trap_checkbottom(intptr_t edn)
+int trap_checkbottom(intptr_t edn)
 {
-	return syscall(G_CHECKBOTTOM, edn);
+	return (int)syscall(G_CHECKBOTTOM, edn);
 }
 
-intptr_t trap_pointcontents(float origin_x, float origin_y, float origin_z)
+int trap_pointcontents(float origin_x, float origin_y, float origin_z)
 {
-	return syscall(G_POINTCONTENTS, PASSFLOAT(origin_x), PASSFLOAT(origin_y), PASSFLOAT(origin_z));
+	return (int)syscall(G_POINTCONTENTS, PASSFLOAT(origin_x), PASSFLOAT(origin_y), PASSFLOAT(origin_z));
 }
 
-intptr_t trap_nextent(intptr_t n)
+int trap_nextent(intptr_t n)
 {
-	return syscall(G_NEXTENT, n);
+	return (int)syscall(G_NEXTENT, n);
 }
 
 gedict_t* trap_nextclient(gedict_t *ent)
@@ -349,9 +349,9 @@ void trap_disableupdates(intptr_t edn, float time)
 	syscall(G_DISABLEUPDATES, edn, PASSFLOAT(time));
 }
 
-intptr_t trap_CmdArgc(void)
+int trap_CmdArgc(void)
 {
-	return syscall(G_CMD_ARGC);
+	return (int)syscall(G_CMD_ARGC);
 }
 void trap_CmdArgv(intptr_t arg, char *valbuff, intptr_t sizebuff)
 {
@@ -387,9 +387,9 @@ void trap_FS_CloseFile(fileHandle_t handle)
 	syscall(G_FSCloseFile, handle);
 }
 
-intptr_t trap_FS_ReadFile(char *dest, intptr_t quantity, fileHandle_t handle)
+int trap_FS_ReadFile(char *dest, intptr_t quantity, fileHandle_t handle)
 {
-	return syscall(G_FSReadFile, (intptr_t) dest, quantity, handle);
+	return (int)syscall(G_FSReadFile, (intptr_t) dest, quantity, handle);
 }
 
 intptr_t trap_FS_WriteFile(char *src, intptr_t quantity, fileHandle_t handle)
@@ -402,10 +402,10 @@ intptr_t trap_FS_SeekFile(fileHandle_t handle, intptr_t offset, intptr_t type)
 	return syscall(G_FSSeekFile, handle, offset, type);
 }
 
-intptr_t trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
+int trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
 								intptr_t bufsize, intptr_t flags)
 {
-	return syscall(G_FSGetFileList, (intptr_t) path, (intptr_t) extension, (intptr_t) listbuf,
+	return (int)syscall(G_FSGetFileList, (intptr_t) path, (intptr_t) extension, (intptr_t) listbuf,
 					bufsize, flags);
 }
 
@@ -414,9 +414,9 @@ intptr_t trap_Map_Extension(const char *ext_name, intptr_t mapto)
 	return syscall(G_Map_Extension, (intptr_t) ext_name, mapto);
 }
 
-intptr_t trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const char *skin)
+int trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const char *skin)
 {
-	return syscall(G_Add_Bot, (intptr_t) name, bottomcolor, topcolor, (intptr_t) skin);
+	return (int)syscall(G_Add_Bot, (intptr_t) name, bottomcolor, topcolor, (intptr_t) skin);
 }
 
 intptr_t trap_RemoveBot(intptr_t edn)
