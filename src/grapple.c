@@ -657,8 +657,7 @@ void GrappleThrow(void)
 		throwSpeed = CR_THROW_SPEED;
 	}
 	
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	sound(self, CHAN_WEAPON, "weapons/ax1.wav", 1, ATTN_NORM);
 
