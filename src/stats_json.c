@@ -354,7 +354,7 @@ void json_player_detail(fileHandle_t handle, int player_num, gedict_t *player, c
 			INDENT6 "\"dmg\": { \"taken\": %d, \"given\": %d, \"team\": %d, \"self\": %d, \"team-weapons\": %d, \"enemy-weapons\": %d, \"taken-to-die\": %d }," JSON_CR,
 			(int)player->ps.dmg_t, (int)player->ps.dmg_g, (int)player->ps.dmg_team,
 			(int)player->ps.dmg_self, (int)player->ps.dmg_tweapon, (int)player->ps.dmg_eweapon,
-			(int)player->deaths == 0 ? 99999 : (int)player->ps.dmg_t / (int)player->deaths);
+			DamagePerDeath(player));
 	S2di(handle, INDENT6 "\"xferRL\": %d," JSON_CR, player->ps.transferred_RLpacks);
 	S2di(handle, INDENT6 "\"xferLG\": %d," JSON_CR, player->ps.transferred_LGpacks);
 	S2di(handle, INDENT6 "\"spree\": { \"max\": %d, \"quad\": %d }," JSON_CR, player->ps.spree_max,
