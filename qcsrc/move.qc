@@ -479,6 +479,7 @@ void Move_ReplayBegin(float frame)
 		sim_movers = TRUE;
 		sim_time = base_time;
 		Mover_PutAt(base_moved);
+		Mover_ReplayClear(sim);
 	}
 
 	// One the server has standing on a plat, a door or a train of ours is

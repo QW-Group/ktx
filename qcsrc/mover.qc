@@ -29,7 +29,9 @@
 .vector	mover_to;		// where it is at mover_t1, and after
 .float	mover_t0;		// server times
 .float	mover_t1;
+.float	mover_held;		// how long the player has held it up in this replay
 
+static float	mover_replay_time;	// the server time the replay has them at
 static float	mover_any;		// the server has handed at least one over; as of Mover_Frame
 
 /*
@@ -294,22 +296,29 @@ void Mover_Frame(void)
  * still be in the way of commands the server runs once it has gone.
  *
  * One that comes to where the player is takes them along by as far as it went,
- * and so does one they have come to stand on, where there is room; see SV_Push
+ * and so does one they have come to stand on. Where there is no room for them
+ * it is held up: it stays where it was, and goes on from there with the next
+ * command. Put on its way all the same it would end up around the player, and
+ * the physics would lift them out of it a step with every command. See SV_Push
  * in the server.
  */
 void Mover_ReplayTo(float t, entity e)
 {
 	entity m, ride = Mover_Ridden(e, 0);
-	vector to, went, from;
+	vector to, went, from, was;
+	float step = t - mover_replay_time;
+
+	mover_replay_time = t;
 
 	for (m = world; (m = findfloat(m, is_mover, TRUE)); )
 	{
-		to = Mover_OriginAt(m, t);
+		to = Mover_OriginAt(m, t - m.mover_held);
 
 		if (to == m.origin)
 			continue;
 
-		went = to - m.origin;
+		was = m.origin;
+		went = to - was;
 		from = e.origin;
 		setorigin(m, to);
 
@@ -331,7 +340,19 @@ void Mover_ReplayTo(float t, entity e)
 		tracebox(from + went, e.mins, e.maxs, from + went, MOVE_NOMONSTERS, e);
 
 		if (!trace_startsolid)
+		{
 			setorigin(e, from + went);
+			continue;
+		}
+
+		// left behind by the one they stand on, if that is clear of them
+		tracebox(from, e.mins, e.maxs, from, MOVE_NOMONSTERS, e);
+
+		if (trace_startsolid)
+		{
+			setorigin(m, was);
+			m.mover_held += step;
+		}
 	}
 }
 
@@ -339,7 +360,41 @@ void Mover_ReplayTo(float t, entity e)
 void Mover_PutAt(float t)
 {
 	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
+	{
+		m.mover_held = 0;
 		setorigin(m, Mover_OriginAt(m, t));
+	}
+
+	mover_replay_time = t;
+}
+
+/*
+ * The server never leaves the player inside a mover, so one that has them
+ * inside it as the replay starts is not as far on as it is taken to be: the
+ * packet's time is later than that of the frame the movers were last moved in,
+ * or something held the mover up in that frame, which the server only tells of
+ * in the next. It is taken back along its way until they are clear of it, and
+ * goes on from there. Left inside, the physics would hold them fast or lift
+ * them out a step with every command.
+ */
+const float MOVER_BACK_MAX	= 0.04;		// further back than this it is something else
+const float MOVER_BACK_STEP	= 0.001;
+
+void Mover_ReplayClear(entity e)
+{
+	entity m;
+
+	for (float back = MOVER_BACK_STEP; back <= MOVER_BACK_MAX; back += MOVER_BACK_STEP)
+	{
+		tracebox(e.origin, e.mins, e.maxs, e.origin, MOVE_NOMONSTERS, e);
+		m = trace_ent;
+
+		if (!trace_startsolid || !m.is_mover)
+			return;
+
+		m.mover_held += MOVER_BACK_STEP;
+		setorigin(m, Mover_OriginAt(m, mover_replay_time - m.mover_held));
+	}
 }
 
 // And back where they are on this frame.
