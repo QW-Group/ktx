@@ -1902,12 +1902,12 @@ void ModStatus1(void)
 
 	if (floor(k_captains) == 1)
 	{
-		G_sprint(self, 2, "\2201\221 %s present\n", redtext("captain"));
+		G_sprint(self, 2, "\220" "1" "\221 %s present\n", redtext("captain"));
 	}
 
 	if (floor(k_coaches) == 1)
 	{
-		G_sprint(self, 2, "\2201\221 %s present\n", redtext("coach"));
+		G_sprint(self, 2, "\220" "1" "\221 %s present\n", redtext("coach"));
 	}
 
 	if (match_in_progress == 2)
