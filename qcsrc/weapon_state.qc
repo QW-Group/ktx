@@ -694,7 +694,7 @@ static void WeaponState_Step(void)
  */
 void WeaponState_Replay(void)
 {
-	float threshold, last_shown;
+	float threshold, last_shown, newest;
 
 	// The weapon is not predicted: the engine draws the gun and plays every sound.
 	if (!Pred_WeaponEnabled() || !ws_have_state)
@@ -727,12 +727,17 @@ void WeaponState_Replay(void)
 	 * Effects and the shown animation lag the newest prediction slightly, so a
 	 * shot's sound, its projectile and its animation all appear together rather
 	 * than the animation running ahead of the rest. ezQuake has built and sent
-	 * its newest command by the time it draws, so there that one counts; FTE's
-	 * is still being put together.
+	 * its newest command by the time it draws, so there that one is replayed
+	 * whole; FTE's is still being put together.
+	 *
+	 * With a ping of a command or two the server's word on a shot comes before
+	 * the lag is over, and the shot would never be shown. So the two commands
+	 * after the last one the server has run do not wait.
 	 */
-	threshold = bound(ws_state_frame + 1,
-	                  clientcommandframe - (autocvar_cl_predict_buffer + !engine_is_ezquake),
-	                  clientcommandframe - 1);
+	newest = clientcommandframe - !engine_is_ezquake;
+	threshold = bound(ws_state_frame + 1, newest - autocvar_cl_predict_buffer, newest);
+	if (newest - ws_state_frame <= 2)
+		threshold = newest;
 
 	ws_predicted = ws_server;
 	ws_presented = ws_server;
@@ -741,8 +746,8 @@ void WeaponState_Replay(void)
 	Knock_ReplayBegin(ws_predicted.client_time);
 	last_shown = ws_state_frame;
 
-	// The frame being assembled now has not been sent, so it is not replayed.
-	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
+	// A frame that is still being assembled has not been sent, so it is left for below.
+	for (float f = ws_state_frame + 1; f <= newest; f++)
 	{
 		if (!getinputstate(f))
 			break;
@@ -761,6 +766,11 @@ void WeaponState_Replay(void)
 		 * explosion is shown with what the command before it has to show.
 		 */
 		Hook_SetFrame(f, f <= threshold);
+		if (f == clientcommandframe)
+		{
+			Move_NewestBegin();
+			Hook_NewestBegin();
+		}
 		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
 		                                      ws_predicted.client_time));
@@ -797,7 +807,7 @@ void WeaponState_Replay(void)
 	 * far as it has got, as the engine's own prediction has. So the player and
 	 * the hook follow it too.
 	 */
-	if (clientcommandframe > ws_state_frame && getinputstate(clientcommandframe))
+	if (clientcommandframe > max(newest, ws_state_frame) && getinputstate(clientcommandframe))
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
 		Move_NewestBegin();
@@ -816,7 +826,7 @@ void WeaponState_Replay(void)
 	if (autocvar_cl_predict_debug > 1)
 	{
 		print(sprintf("wpred: %g..%g thr %g shown %g idx %g frame %g\n",
-		               ws_state_frame + 1, clientcommandframe - 1, threshold,
+		               ws_state_frame + 1, newest, threshold,
 		               last_shown, ws_presented.weapon_index, ws_presented.frame));
 	}
 }
