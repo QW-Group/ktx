@@ -14,6 +14,8 @@ static float	beam_server_until;	// the server is feeding us beams until this cli
 static float	beam_issued;		// we have a bolt live that needs retracting
 static float	beam_seen_until;	// the server has shown us firing, whatever we stand in
 static float	beam_shot;		// when a shot of ours last drew one
+static float	beam_aimed;		// beam_end is where the last shot was aimed
+static vector	beam_end;
 
 /*
  * Stop predicting a beam. beam_issued is left alone: a bolt already drawn
@@ -48,6 +50,7 @@ void Beam_Predict(void)
 
 	beam_until = cltime + BEAM_HOLD;
 	beam_shot = cltime;
+	beam_aimed = FALSE;
 }
 
 /*
@@ -65,6 +68,7 @@ static void Beam_Retract(void)
 
 	te_lightning2(viewweapon, pmove_org, pmove_org);
 	beam_issued = FALSE;
+	beam_aimed = FALSE;
 }
 
 void Beam_Draw(void)
@@ -111,7 +115,8 @@ void Beam_Draw(void)
 	 * Aim as the server fires and as the engine aims the player's own beam:
 	 * along the view from 16 units above the origin, whatever height the bolt
 	 * is drawn from. Traced from the start above, the bolt would hit 16 units
-	 * under the crosshair.
+	 * under the crosshair. With cl_fakeshaft_extra_updates 0 ezQuake aims it
+	 * only as a shot arrives, and in between leaves its end where it was.
 	 */
 	makevectors(view_angles);
 	org = pmove_org + move_view_shift;
@@ -124,12 +129,17 @@ void Beam_Draw(void)
 	 * firing player, whom we cannot name as the entity to skip, and ours would
 	 * stop on them at the muzzle.
 	 */
-	traceline(org, end, MOVE_NOMONSTERS, viewweapon);
+	if (!beam_aimed || !engine_is_ezquake || cvar("cl_fakeshaft_extra_updates"))
+	{
+		traceline(org, end, MOVE_NOMONSTERS, viewweapon);
+		beam_end = trace_endpos;
+		beam_aimed = TRUE;
+	}
 
 	// The engine moves the start of the own beam of the player sideways by r_shiftbeam.
 	start += v_right * cvar("r_shiftbeam");
 
-	te_lightning2(viewweapon, start, trace_endpos);
+	te_lightning2(viewweapon, start, beam_end);
 	beam_issued = TRUE;
 }
 
@@ -150,7 +160,10 @@ float Beam_ServerArrived(void)
 		Read_Coords();
 		Read_Coords();
 		if (cltime - beam_shot > BEAM_ECHO)
+		{
 			beam_until = cltime + BEAM_SERVER_HOLD;
+			beam_aimed = FALSE;
+		}
 		beam_seen_until = cltime + BEAM_SERVER_HOLD;
 		return TRUE;
 	}
