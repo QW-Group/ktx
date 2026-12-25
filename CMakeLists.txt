@@ -189,7 +189,7 @@ if (CMAKE_C_COMPILER_ID STREQUAL "MSVC")
 	# 4210 - using extern keyword in functions
 	# 4456 - shadowing locals, broadly used
 	# 4459 - shadowing globals, broadly used
-	target_compile_options(${PROJECT_NAME} PRIVATE /W4 /wd4100 /wd4210 /wd4456 /wd4459)
+	target_compile_options(${PROJECT_NAME} PRIVATE /W4 /std:c17 /wd4100 /wd4210 /wd4456 /wd4459)
 else()
 	target_compile_options(${PROJECT_NAME} PRIVATE -Wall -std=gnu17)
 
