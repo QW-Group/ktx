@@ -846,7 +846,7 @@ typedef struct rpickupTeams_s
 	char name[5];
 	char topColor[3];
 	char bottomColor[3];
-	char stuffCmd[30];
+	char stuffCmd[32];
 } rpickupTeams_t;
 
 typedef struct suggestcolor_s
