@@ -1115,7 +1115,6 @@ void CA_OnePlayerStats(gedict_t *p, qbool series_over)
 	float h_lg;
 	float a_lg;
 	float e_lg;
-	float round_elg;
 	char score[10];
 	char damage[10];
 	char dmg_took[10];
@@ -1136,11 +1135,14 @@ void CA_OnePlayerStats(gedict_t *p, qbool series_over)
 	vh_gl = p->ps.wpn[wpGL].vhits;
 	h_lg = p->ps.wpn[wpLG].hits;
 	a_lg = p->ps.wpn[wpLG].attacks;
-	e_lg = 100.0 * h_lg / max(1, a_lg);
 
-	if (!use_totals)
+	if (use_totals)
 	{
-		round_elg = 100 * (h_lg - p->ca_round_lghit) / max(1, a_lg - p->ca_round_lgfired);
+		e_lg = 100.0 * h_lg / max(1, a_lg);
+	}
+	else
+	{
+		e_lg = 100 * (h_lg - p->ca_round_lghit) / max(1, a_lg - p->ca_round_lgfired);
 	}
 
 	snprintf(score, sizeof(score), "%.0f", use_totals ? p->s.v.frags : p->s.v.frags - p->ca_round_frags);
@@ -1151,7 +1153,7 @@ void CA_OnePlayerStats(gedict_t *p, qbool series_over)
 	snprintf(gl_hits, sizeof(gl_hits), "%.0f", use_totals ? vh_gl : vh_gl - p->ca_round_glhit);
 	snprintf(rl_hits, sizeof(rl_hits), "%.0f", use_totals ? vh_rl : vh_rl - p->ca_round_rlhit);
 	snprintf(rl_directs, sizeof(rl_directs), "%.0f", use_totals ? h_rl : h_rl - p->ca_round_rldirect);
-	snprintf(lg_eff, sizeof(lg_eff), "%.0f", use_totals ? e_lg : round_elg);
+	snprintf(lg_eff, sizeof(lg_eff), "%.0f", e_lg);
 
 	G_bprint(2, "%3s %5s %4s %2s %2s %3s %3s %3s %3s%s %s\n",
 		strneq(score,      "0") ? score        : "-",
