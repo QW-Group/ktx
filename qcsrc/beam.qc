@@ -16,6 +16,8 @@ static float	beam_seen_until;	// the server has shown us firing, whatever we sta
 static float	beam_shot;		// when a shot of ours last drew one
 static float	beam_aimed;		// beam_end is where the last shot was aimed
 static vector	beam_end;
+static vector	beam_server_end;	// where the server's last beam for us ended
+static float	beam_server_end_until;	// ... which is worth following until this client time
 
 /*
  * Stop predicting a beam. beam_issued is left alone: a bolt already drawn
@@ -26,6 +28,7 @@ void Beam_Clear(void)
 	beam_until = 0;
 	beam_server_until = 0;
 	beam_seen_until = 0;
+	beam_server_end_until = 0;
 }
 
 /*
@@ -71,9 +74,70 @@ static void Beam_Retract(void)
 	beam_aimed = FALSE;
 }
 
+/*
+ * How far ezQuake's cl_fakeshaft takes the bolt from where the server had it
+ * towards the crosshair: 0 not at all, 1 and 2 all the way. The server may set
+ * a limit.
+ */
+static float Beam_Fakeshaft(void)
+{
+	string limit = serverkey("fakeshaft");
+
+	if (!engine_is_ezquake)
+		return 1;
+
+	if (limit == "")
+		limit = serverkey("truelightning");
+
+	return bound(0, cvar("cl_fakeshaft"), (limit == "") ? 1 : bound(0, stof(limit), 1));
+}
+
+/*
+ * Sets beam_end as the engine's CL_UpdateBeams does. Until the server's first
+ * beam of a burst there is only the view to go by, whatever the setting.
+ */
+static void Beam_Aim(void)
+{
+	vector org = pmove_org + move_view_shift;
+	vector angles = view_angles;
+	vector dir;
+	float fakeshaft = Beam_Fakeshaft();
+	float follow = (fakeshaft < 1 && cltime < beam_server_end_until);
+
+	if (follow && !fakeshaft)
+	{
+		beam_end = beam_server_end;
+		return;
+	}
+
+	// 2 shows the bolt a command late, as a ping of 13 ms would
+	if (engine_is_ezquake && cvar("cl_fakeshaft") == 2
+		&& getinputstate(clientcommandframe - 1))
+	{
+		angles = input_angles;
+		org = Pred_OriginForFrame(clientcommandframe - 1);
+		getinputstate(clientcommandframe);
+	}
+
+	org_z += 16;
+	makevectors(angles);
+	dir = v_forward;
+	if (follow)
+		dir = normalize(normalize(beam_server_end - org) * (1 - fakeshaft) + dir * fakeshaft);
+
+	/*
+	 * Trace without the entities the server sends, as the projectiles do;
+	 * viewweapon carries that restriction. The server's own trace ignores the
+	 * firing player, whom we cannot name as the entity to skip, and ours would
+	 * stop on them at the muzzle.
+	 */
+	traceline(org, org + dir * BEAM_RANGE, MOVE_NOMONSTERS, viewweapon);
+	beam_end = trace_endpos;
+}
+
 void Beam_Draw(void)
 {
-	vector start, end, org;
+	vector start;
 	float contents;
 	float until = beam_until;
 
@@ -118,25 +182,14 @@ void Beam_Draw(void)
 	 * under the crosshair. With cl_fakeshaft_extra_updates 0 ezQuake aims it
 	 * only as a shot arrives, and in between leaves its end where it was.
 	 */
-	makevectors(view_angles);
-	org = pmove_org + move_view_shift;
-	org_z += 16;
-	end = org + v_forward * BEAM_RANGE;
-
-	/*
-	 * Trace without the entities the server sends, as the projectiles do;
-	 * viewweapon carries that restriction. The server's own trace ignores the
-	 * firing player, whom we cannot name as the entity to skip, and ours would
-	 * stop on them at the muzzle.
-	 */
 	if (!beam_aimed || !engine_is_ezquake || cvar("cl_fakeshaft_extra_updates"))
 	{
-		traceline(org, end, MOVE_NOMONSTERS, viewweapon);
-		beam_end = trace_endpos;
+		Beam_Aim();
 		beam_aimed = TRUE;
 	}
 
 	// The engine moves the start of the own beam of the player sideways by r_shiftbeam.
+	makevectors(view_angles);
 	start += v_right * cvar("r_shiftbeam");
 
 	te_lightning2(viewweapon, start, beam_end);
@@ -158,7 +211,11 @@ float Beam_ServerArrived(void)
 	if (autocvar_cl_predict_beam && Pred_WeaponEnabled() && player_playable)
 	{
 		Read_Coords();
-		Read_Coords();
+		beam_server_end = Read_Coords();
+		beam_server_end_until = cltime + BEAM_HOLD;
+		// with cl_fakeshaft 0 its end is the one to show
+		if (Beam_Fakeshaft() < 1)
+			beam_aimed = FALSE;
 		if (cltime - beam_shot > BEAM_ECHO)
 		{
 			beam_until = cltime + BEAM_SERVER_HOLD;
