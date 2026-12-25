@@ -602,7 +602,7 @@ static void Move_Physics(void)
 	if (vel_z < 0 || (sim.flags & FL_ONGROUND))
 		left = 0;
 
-	deep = left > 0 && pointcontents(sim.origin + '0 0 4') <= CONTENT_WATER;
+	deep = (left > 0 && pointcontents(sim.origin + '0 0 4') <= CONTENT_WATER);
 	if (left > 0)
 		input_movevalues = '0 0 0';
 
