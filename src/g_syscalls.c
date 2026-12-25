@@ -496,7 +496,7 @@ void trap_SetExtField(gedict_t *ed, const char *fieldname, intptr_t val)
 
 int trap_GetExtField(gedict_t *ed, const char *fieldname)
 {
-	return syscall(G_GETEXTFIELD, (intptr_t)ed, (intptr_t)fieldname);
+	return (int)syscall(G_GETEXTFIELD, (intptr_t)ed, (intptr_t)fieldname);
 }
 
 void trap_changelevelHub(const char *name, const char *entityname, const char *startspot)
@@ -506,36 +506,36 @@ void trap_changelevelHub(const char *name, const char *entityname, const char *s
 
 int trap_URI_Query(const char *uri, int vmentry/*GAME_...*/, void *cbcontext, const char *mimetype, const char *data, size_t datasize)
 {
-	return syscall(G_URI_QUERY, (intptr_t)uri, vmentry, (intptr_t)cbcontext, (intptr_t)mimetype, (intptr_t)data, (intptr_t)datasize);
+	return (int)syscall(G_URI_QUERY, (intptr_t)uri, vmentry, (intptr_t)cbcontext, (intptr_t)mimetype, (intptr_t)data, (intptr_t)datasize);
 }
 
 int trap_particleeffectnum(const char *effectname)
 {
-	return syscall(G_PARTICLEEFFECTNUM, (intptr_t)effectname);
+	return (int)syscall(G_PARTICLEEFFECTNUM, (intptr_t)effectname);
 }
 
 int trap_trailparticles(int effecttype, int entnum, float start_x, float start_y, float start_z, float end_x, float end_y, float end_z)
 {
-	return syscall(G_TRAILPARTICLES, (intptr_t)effecttype, entnum,
+	return (int)syscall(G_TRAILPARTICLES, (intptr_t)effecttype, entnum,
 				PASSFLOAT(start_x),	PASSFLOAT(start_y),	PASSFLOAT(start_z),
 				PASSFLOAT(end_x),	PASSFLOAT(end_y),	PASSFLOAT(end_z));
 }
 
 int trap_pointparticles(int effecttype, float org_x, float org_y, float org_z, float vel_x, float vel_y, float vel_z, int count)
 {
-	return syscall(G_POINTPARTICLES, (intptr_t)effecttype,
+	return (int)syscall(G_POINTPARTICLES, (intptr_t)effecttype,
 				PASSFLOAT(org_x),	PASSFLOAT(org_y),	PASSFLOAT(org_z),
 				PASSFLOAT(vel_x),	PASSFLOAT(vel_y),	PASSFLOAT(vel_z), count);
 }
 
 int trap_clientstat(int statidx, int stattype, int fieldoffset)
 {
-	return syscall(G_CLIENTSTAT, statidx, stattype, fieldoffset);
+	return (int)syscall(G_CLIENTSTAT, statidx, stattype, fieldoffset);
 }
 
 int trap_pointerstat(int statidx, int stattype, void *offset)
 {
-	return syscall(G_POINTERSTAT, statidx, stattype, (intptr_t)offset);
+	return (int)syscall(G_POINTERSTAT, statidx, stattype, (intptr_t)offset);
 }
 
 intptr_t trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to)
