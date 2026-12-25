@@ -362,7 +362,7 @@ static void onePlayerDamageStats(gedict_t *p)
 			(int)p->ps.dmg_eweapon,
 			(int)p->ps.dmg_team,
 			(int)p->ps.dmg_self,
-			(p->deaths <= 0 ? 99999 : (int)(p->ps.dmg_t / p->deaths)));
+			DamagePerDeath(p));
 }
 
 static void onePlayerItemTimeStats(gedict_t *p, int tp)
@@ -1836,7 +1836,7 @@ static void topStats(void)
 	float maxspree = -1;
 	float maxspree_q = -1;
 	float maxdmgg = -1;
-	float maxdmgtd = -1;
+	int maxdmgtd = -1;
 	int maxspawnfrags = 0;
 	int maxcaps = 0;
 	int maxdefends = 0;
@@ -1852,7 +1852,7 @@ static void topStats(void)
 		maxspree = max(p->ps.spree_max, maxspree);
 		maxspree_q = max(p->ps.spree_max_q, maxspree_q);
 		maxdmgg = max(p->ps.dmg_g, maxdmgg);
-		maxdmgtd = max((int)(p->ps.dmg_t / p->deaths), maxdmgtd);
+		maxdmgtd = max(DamagePerDeath(p), maxdmgtd);
 		maxspawnfrags = max(p->ps.spawn_frags, maxspawnfrags);
 		maxcaps = max(p->ps.caps, maxcaps);
 		maxdefends = max(p->ps.f_defends, maxdefends);
@@ -1987,10 +1987,10 @@ static void topStats(void)
 		p = find_plrghst(world, &from);
 		while (p)
 		{
-			if ((p->deaths <= 0 ? 99999 : p->ps.dmg_t / p->deaths) == maxdmgtd)
+			if (DamagePerDeath(p) == maxdmgtd)
 			{
 				G_sprint(self, 2, "   %-13s: %s%s (%d)\n", (f1 ? "" : redtext("Survivor")),
-							(isghost(p) ? "\203" : ""), getname(p), (int)maxdmgtd);
+							(isghost(p) ? "\203" : ""), getname(p), maxdmgtd);
 				f1 = 1;
 			}
 

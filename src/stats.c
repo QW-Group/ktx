@@ -621,6 +621,12 @@ void StatsToFile(void)
 float maxfrags, maxdeaths, maxfriend, maxeffi, maxcaps, maxdefends, maxsgeffi;
 int maxspree, maxspree_q, maxdmgg, maxdmgtd, maxrlkills;
 
+int DamagePerDeath(const gedict_t *p)
+{
+	// Keep the traditional ToDie score for players who never died.
+	return p->deaths <= 0 ? 99999 : (int)(p->ps.dmg_t / p->deaths);
+}
+
 void OnePlayerStats(gedict_t *p, int tp)
 {
 	float dmg_g;
@@ -629,7 +635,7 @@ void OnePlayerStats(gedict_t *p, int tp)
 	float dmg_self;
 	float dmg_eweapon;
 	float dmg_g_rl;
-	float dmg_td;
+	int dmg_td;
 	int dmg_sg;
 	int dmg_ssg;
 	int ra;
@@ -672,7 +678,7 @@ void OnePlayerStats(gedict_t *p, int tp)
 	dmg_team = p->ps.dmg_team;
 	dmg_self = p->ps.dmg_self;
 	dmg_eweapon = p->ps.dmg_eweapon;
-	dmg_td = p->deaths <= 0 ? 99999 : (int)(p->ps.dmg_t / p->deaths);
+	dmg_td = DamagePerDeath(p);
 	ra = p->ps.itm[itRA].tooks;
 	ya = p->ps.itm[itYA].tooks;
 	ga = p->ps.itm[itGA].tooks;
@@ -841,16 +847,15 @@ void OnePlayerStats(gedict_t *p, int tp)
 	// damage
 	if (isTeam() && (deathmatch == 1))
 	{
-		G_bprint(2, "%s: %s:%.0f %s:%.0f %s:%.0f %s:%.0f %s:%.0f %s:%.0f\n", redtext("  Damage"),
+		G_bprint(2, "%s: %s:%.0f %s:%.0f %s:%.0f %s:%.0f %s:%.0f %s:%d\n", redtext("  Damage"),
 					redtext("Tkn"), dmg_t, redtext("Gvn"), dmg_g, redtext("EWep"), dmg_eweapon,
-					redtext("Tm"), dmg_team, redtext("Self"), dmg_self, redtext("ToDie"),
-					dmg_td == -1 ? 99999 : dmg_td);
+					redtext("Tm"), dmg_team, redtext("Self"), dmg_self, redtext("ToDie"), dmg_td);
 	}
 	else
 	{
-		G_bprint(2, "%s: %s:%.0f %s:%.0f %s:%.0f %s:%.0f %s:%.0f\n", redtext("  Damage"),
+		G_bprint(2, "%s: %s:%.0f %s:%.0f %s:%.0f %s:%.0f %s:%d\n", redtext("  Damage"),
 					redtext("Tkn"), dmg_t, redtext("Gvn"), dmg_g, redtext("Tm"), dmg_team,
-					redtext("Self"), dmg_self, redtext("ToDie"), dmg_td == -1 ? 99999 : dmg_td);
+					redtext("Self"), dmg_self, redtext("ToDie"), dmg_td);
 	}
 
 	// times
@@ -939,7 +944,7 @@ void OnePlayerStats(gedict_t *p, int tp)
 	maxspree = max(p->ps.spree_max, maxspree);
 	maxspree_q = max(p->ps.spree_max_q, maxspree_q);
 	maxdmgg = max(p->ps.dmg_g, maxdmgg);
-	maxdmgtd = max((int)(p->ps.dmg_t / p->deaths), maxdmgtd);
+	maxdmgtd = max(dmg_td, maxdmgtd);
 	maxrlkills = max(p->ps.wpn[wpRL].ekills, maxrlkills);
 	maxsgeffi = max(e_sg, maxsgeffi);
 }
@@ -1229,7 +1234,7 @@ void TopStats(void)
 		p = find_plrghst(world, &from);
 		while (p)
 		{
-			if ((int)(p->deaths <= 0 ? 99999 : p->ps.dmg_t / p->deaths) == maxdmgtd)
+			if (DamagePerDeath(p) == maxdmgtd)
 			{
 				G_bprint(2, "%s%s%s \220%d\221\n", (f1 ? "             " : ""),
 							(isghost(p) ? "\203" : ""), getname(p), maxdmgtd);
