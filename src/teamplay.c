@@ -218,7 +218,7 @@ static qbool Took(gedict_t *client, unsigned long flag)
 	return (!TookEmpty(client) && (client->tp.took.item == flag));
 }
 
-static qbool TookSpecific(gedict_t *client, unsigned long flag, unsigned long specific)
+static qbool TookSpecific(gedict_t *client, unsigned long flag, int specific)
 {
 	return (Took(client, flag) && (client->tp.took.flags == specific));
 }
