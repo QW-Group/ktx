@@ -684,6 +684,7 @@ static qbool G_InitExtensions(void)
 		{"setsendneeded",		G_SETSENDNEEDED},
 		{"railtrail",			G_RAILTRAIL},
 					{"SkipEntityPhysics", G_SKIPENTITYPHYSICS},
+		{"PostThinkPerCommand",	G_POSTTHINKPERCOMMAND},
 	};
 	int i;
 	for (i = 0; i < sizeof(exttraps)/sizeof(exttraps[0]); i++)
