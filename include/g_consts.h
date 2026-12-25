@@ -171,7 +171,7 @@
 // just define BROADCAST as MULTICAST for QW 1.5
 #define MSG_MULTICAST					4
 #define MSG_BROADCAST					MSG_MULTICAST
-#define MSG_ONE							1			// reliable to one (msg_entity)
+#define MSG_ONE							1			// Deprecated. Use MSG_MULTICAST for complete commands.
 #define MSG_ALL							2			// reliable to all
 #define MSG_INIT						3			// write to the init string
 #define MSG_CSQC						5	// for csqc
@@ -242,8 +242,12 @@
 #define MULTICAST_ALL_R					3	// every client, reliable
 #define MULTICAST_PHS_R					4	// within hearing, reliable
 #define MULTICAST_PVS_R					5	// within sight, reliable
-#define MULTICAST_KTX1_EXT				6	// Only send to those using ktx1 protocol extension (todo)
-#define MULTICAST_MVD_HIDDEN			7	// Insert into MVD stream only, as dem_multiple(0)
+#define MULTICAST_ONE					6	// target and tracking spectators
+#define MULTICAST_ONE_R					7	// same, reliable
+#define MULTICAST_ONE_NOSPECS			9	// target only, no demo or QTV
+#define MULTICAST_ONE_R_NOSPECS			10	// same, reliable
+#define MULTICAST_KTX1_EXT				16	// Only send to those using ktx1 protocol extension (todo)
+#define MULTICAST_MVD_HIDDEN			17	// Insert into MVD stream only, as dem_multiple(0)
 
 // health flags
 #define H_ROTTEN						(1)

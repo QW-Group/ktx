@@ -634,6 +634,15 @@ void IntermissionThink(void)
 	}
 }
 
+void SendMatchStartTime(void)
+{
+	g_globalvars.msg_entity = EDICT_TO_PROG(self);
+	WriteByte(MSG_MULTICAST, 38 /*svc_updatestatlong*/);
+	WriteByte(MSG_MULTICAST, 18 /*STAT_MATCHSTARTTIME*/);
+	WriteLong(MSG_MULTICAST, g_matchstarttime);
+	trap_multicast(0, 0, 0, MULTICAST_ONE_R);
+}
+
 /*
  ============
  SendIntermissionToClient
@@ -652,16 +661,17 @@ void SendIntermissionToClient(void)
 	g_globalvars.msg_entity = EDICT_TO_PROG(self);
 
 // play intermission music
-	WriteByte(MSG_ONE, SVC_CDTRACK);
-	WriteByte(MSG_ONE, 3);
+	WriteByte(MSG_MULTICAST, SVC_CDTRACK);
+	WriteByte(MSG_MULTICAST, 3);
 
-	WriteByte(MSG_ONE, SVC_INTERMISSION);
-	WriteCoord(MSG_ONE, intermission_spot->s.v.origin[0]);
-	WriteCoord(MSG_ONE, intermission_spot->s.v.origin[1]);
-	WriteCoord(MSG_ONE, intermission_spot->s.v.origin[2]);
-	WriteAngle(MSG_ONE, intermission_spot->mangle[0]);
-	WriteAngle(MSG_ONE, intermission_spot->mangle[1]);
-	WriteAngle(MSG_ONE, intermission_spot->mangle[2]);
+	WriteByte(MSG_MULTICAST, SVC_INTERMISSION);
+	WriteCoord(MSG_MULTICAST, intermission_spot->s.v.origin[0]);
+	WriteCoord(MSG_MULTICAST, intermission_spot->s.v.origin[1]);
+	WriteCoord(MSG_MULTICAST, intermission_spot->s.v.origin[2]);
+	WriteAngle(MSG_MULTICAST, intermission_spot->mangle[0]);
+	WriteAngle(MSG_MULTICAST, intermission_spot->mangle[1]);
+	WriteAngle(MSG_MULTICAST, intermission_spot->mangle[2]);
+	trap_multicast(0, 0, 0, MULTICAST_ONE_R_NOSPECS);
 
 	setorigin(self, PASSVEC3(intermission_spot->s.v.origin));
 }
@@ -2360,10 +2370,7 @@ void PutClientInServer(void)
 		W_SetCurrentAmmo(); // important shit, not only ammo
 		teleport_player(self, self->s.v.origin, self->s.v.angles, tele_flags);
 
-		g_globalvars.msg_entity = EDICT_TO_PROG(self);
-		WriteByte(MSG_ONE, 38 /*svc_updatestatlong*/);
-		WriteByte(MSG_ONE, 18 /*STAT_MATCHSTARTTIME*/);
-		WriteLong(MSG_ONE, g_matchstarttime);
+		SendMatchStartTime();
 
 #ifdef BOT_SUPPORT
 		BotClientEntersEvent(self, spot);
@@ -2734,10 +2741,7 @@ void PutClientInServer(void)
 		teleport_player(self, self->s.v.origin, self->s.v.angles, tele_flags);
 	}
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte(MSG_ONE, 38 /*svc_updatestatlong*/);
-	WriteByte(MSG_ONE, 18 /*STAT_MATCHSTARTTIME*/);
-	WriteLong(MSG_ONE, g_matchstarttime);
+	SendMatchStartTime();
 
 	if (match_in_progress == 2)
 	{

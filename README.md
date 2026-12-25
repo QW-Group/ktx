@@ -25,7 +25,9 @@ You can find the prebuilt binaries on [this download page][ktx-builds].
 
 ## Prerequisites
 
-**[KTX][ktx]** is a server mod and won't run without a proper **Quakeworld** server set up. **[MVDSV][mvdsv]** is the recommended one, but **[FTE][fte]** might work as well (unconfirmed with current code).
+Both QVM and native builds require a QuakeWorld server with **PR2 API 18**
+or later. Upgrade the server before installing the mod. On servers that
+only support API 16 or 17, keep the previous KTX build.
 
 ## Installing
 

@@ -139,7 +139,7 @@ intptr_t VISIBILITY_VISIBLE vmMain(
 #endif
 			if (api_ver < GAME_API_VERSION)
 			{
-				G_cprint("Mod requires API_VERSION %d or higher, server have %d\n",
+				G_cprint("KTX requires PR2 API %d or higher. Server provides %d.\n",
 							GAME_API_VERSION, api_ver);
 
 				return 0;
