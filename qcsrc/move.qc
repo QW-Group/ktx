@@ -188,7 +188,9 @@ void Move_Parse(float isnew)
 {
 	base_flags = readbyte();
 	base_teleports = readbyte();
-	base_org = Read_Coords();
+	// Where they are, and the mover's place below, come as floats and not as
+	// coords: see MovePrediction_SendEntity() in the server's client.c.
+	base_org = Read_Floats();
 	base_vel = Read_Coords();
 	base_ride = 0;
 	base_kick_scale = 1;
@@ -196,7 +198,7 @@ void Move_Parse(float isnew)
 	if (base_flags & MOVEINFO_RIDE)
 	{
 		base_ride = readshort();
-		base_rode = Read_Coords();
+		base_rode = Read_Floats();
 	}
 
 	if (base_flags & MOVEINFO_SCALE)
