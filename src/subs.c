@@ -134,14 +134,19 @@ static qbool SendEntity_Mover(int sendflags)
 			arrival = now + (self->s.v.nextthink - self->s.v.ltime);
 		}
 
+		/*
+		 * As floats: a coord is rounded to an eighth of a unit unless the
+		 * client was given float coords, and the client's mover would be that
+		 * far from this one, with what stands on it.
+		 */
 		for (i = 0; i < 3; i++)
 		{
-			WriteCoord(MSG_CSQC, self->s.v.origin[i]);
+			WriteFloat(MSG_CSQC, self->s.v.origin[i]);
 		}
 
 		for (i = 0; i < 3; i++)
 		{
-			WriteCoord(MSG_CSQC, dest[i]);
+			WriteFloat(MSG_CSQC, dest[i]);
 		}
 
 		WriteFloat(MSG_CSQC, now);

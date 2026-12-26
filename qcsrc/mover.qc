@@ -111,8 +111,9 @@ void Mover_Parse(float isnew)
 
 	if (sendflags & MOVER_MOVE)
 	{
-		self.mover_from = Read_Coords();
-		self.mover_to = Read_Coords();
+		// as floats, so that it is here where the server has it
+		self.mover_from = Read_Floats();
+		self.mover_to = Read_Floats();
 		self.mover_t0 = readfloat();
 		self.mover_t1 = readfloat();
 
