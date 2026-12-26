@@ -1117,6 +1117,8 @@ typedef struct gedict_s
 	int i_agmr; 							// Instagib AirGib Master rune
 
 	qbool was_jump;
+	qbool hop_held;							// a jump out of water has started with the button down, and it still is
+	float hop_left;							// teleport_time as the last command left it
 	qbool jump_button;						// the command's own button2, which PlayerJump clears as a jump starts
 
 // { wreg

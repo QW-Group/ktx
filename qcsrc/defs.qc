@@ -135,6 +135,10 @@ const float DEFAULT_GRAVITY		= 800;
 const float BUTTON_ATTACK	= 1;
 const float BUTTON_JUMP		= 2;
 
+// runstandardplayerphysics keeps what is left of a jump out of water here, as the
+// server's engine does
+.float teleport_time;
+
 // runstandardplayerphysics keeps the engine's jump_held in this .pmove_flags bit
 const float PMF_JUMP_HELD	= 1;
 
@@ -175,6 +179,8 @@ const float PRED_MASK			= 63;
 const float LG_SOUND_WINDOW		= 0.6;	// lightning re-triggers its sound this often
 const float LG_ATTACK_TIME		= 0.2;	// lightning refire, overrides the table
 const float RESPAWN_GUARD		= 0.05;	// server discards attacks and jumps this long after spawning
+const float WATERJUMP_SPEED		= 310;	// how fast a jump out of water sends the player up, which nothing else does
+const float WATERJUMP_TIME		= 2;		// ... and how long it lasts at most
 const float ATTACK_HOLDOFF		= 0.05;	// and holds the weapon shut this long while it cannot fire
 const float SHOT_SAME_WINDOW	= 0.05;	// shots closer than this on the weapon clock are the same shot
 const float NEWMIS_STEP			= 0.05;	// the server advances a new missile one frame

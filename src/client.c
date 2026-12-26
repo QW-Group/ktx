@@ -1803,9 +1803,10 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	 * it. FL_JUMPRELEASED is the other way round at the same points, except
 	 * that a broken ankle clears it without the button down, so the button is
 	 * asked too: the command's own, as PlayerJump clears button2 when a jump
-	 * starts.
+	 * starts. A jump out of water sets the engine's too and leaves the flag as
+	 * it was; see MovePrediction_NoteHop().
 	 */
-	if (owner->jump_button && !((int)owner->s.v.flags & FL_JUMPRELEASED))
+	if (owner->jump_button && (owner->hop_held || !((int)owner->s.v.flags & FL_JUMPRELEASED)))
 	{
 		flags |= MOVEINFO_JUMPHELD;
 	}
@@ -1849,15 +1850,22 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	WriteByte(MSG_CSQC, flags);
 	// how many teleporters have taken them and left the turn to this client
 	WriteByte(MSG_CSQC, owner->client_turns & 255);
+	// what is left of a jump out of water, in ms: the engine keeps it in teleport_time
+	WriteShort(MSG_CSQC, (int)bound(0, owner->s.v.teleport_time * 1000 + 0.5, 32767));
 
+	/*
+	 * As the server has them, not rounded as coordinates are. Against the edge of
+	 * a pool an eighth of a unit is enough for the replay to take another way
+	 * round it than the server did.
+	 */
 	for (i = 0; i < 3; i++)
 	{
-		WriteCoord(MSG_CSQC, owner->s.v.origin[i]);
+		WriteFloat(MSG_CSQC, owner->s.v.origin[i]);
 	}
 
 	for (i = 0; i < 3; i++)
 	{
-		WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+		WriteFloat(MSG_CSQC, owner->s.v.velocity[i]);
 	}
 
 	if (flags & MOVEINFO_RIDE)
@@ -1936,6 +1944,25 @@ static void MovePrediction_CreateEnt(void)
 	ExtFieldSetSendEntity(info, (func_t)MovePrediction_SendEntity);
 	ExtFieldSetPvsFlags(info, 3);
 	self->move_pred = info;
+}
+
+/*
+ * Whether the button of a jump out of water is still held. The engine starts
+ * such a jump by itself, with more left of it in teleport_time than the command
+ * before did.
+ */
+static void MovePrediction_NoteHop(void)
+{
+	if (!self->jump_button)
+	{
+		self->hop_held = false;
+	}
+	else if (self->s.v.teleport_time > self->hop_left)
+	{
+		self->hop_held = true;
+	}
+
+	self->hop_left = self->s.v.teleport_time;
 }
 
 // Called for a player once their command has been run.
@@ -5044,6 +5071,7 @@ void PlayerPostThink(void)
 
 	WeaponPrediction_MarkSendFlags();
 	HookPrediction_MarkSendFlags();
+	MovePrediction_NoteHop();
 	MovePrediction_MarkSendFlags();
 
 	race_player_post_think();
