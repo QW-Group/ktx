@@ -95,9 +95,9 @@ void trap_Error(const char *fmt)
 	syscall(G_ERROR, (intptr_t) fmt);
 }
 
-intptr_t trap_spawn(void)
+int trap_spawn(void)
 {
-	return syscall(G_SPAWN_ENT);
+	return (int)syscall(G_SPAWN_ENT);
 }
 
 void trap_remove(intptr_t edn)
@@ -113,9 +113,9 @@ void trap_precache_model(char *name)
 {
 	syscall(G_PRECACHE_MODEL, (intptr_t) name);
 }
-intptr_t trap_precache_vwep_model(char *name)
+int trap_precache_vwep_model(char *name)
 {
-	return syscall(G_PRECACHE_VWEP_MODEL, (intptr_t) name);
+	return (int)syscall(G_PRECACHE_VWEP_MODEL, (intptr_t) name);
 }
 
 void trap_setorigin(intptr_t edn, float origin_x, float origin_y, float origin_z)
@@ -146,9 +146,9 @@ void trap_sound(intptr_t edn, intptr_t channel, char *samp, float vol, float att
 	syscall(G_SOUND, edn, channel, (intptr_t) samp, PASSFLOAT(vol), PASSFLOAT(att));
 }
 
-intptr_t trap_checkclient(void)
+int trap_checkclient(void)
 {
-	return syscall(G_CHECKCLIENT);
+	return (int)syscall(G_CHECKCLIENT);
 }
 
 void trap_traceline(float v1_x, float v1_y, float v1_z, float v2_x, float v2_y, float v2_z,
@@ -276,9 +276,9 @@ void trap_changelevel(const char *name, const char *entityname)
 	syscall(G_CHANGELEVEL, name, entityname);
 }
 
-intptr_t trap_multicast(float origin_x, float origin_y, float origin_z, intptr_t to)
+void trap_multicast(float origin_x, float origin_y, float origin_z, intptr_t to)
 {
-	return syscall(G_MULTICAST, PASSFLOAT(origin_x), PASSFLOAT(origin_y), PASSFLOAT(origin_z), to);
+	syscall(G_MULTICAST, PASSFLOAT(origin_x), PASSFLOAT(origin_y), PASSFLOAT(origin_z), to);
 }
 
 // Let the server select the wire format for clients and recordings.
@@ -392,14 +392,19 @@ int trap_FS_ReadFile(char *dest, intptr_t quantity, fileHandle_t handle)
 	return (int)syscall(G_FSReadFile, (intptr_t) dest, quantity, handle);
 }
 
-intptr_t trap_FS_WriteFile(char *src, intptr_t quantity, fileHandle_t handle)
+int trap_FS_WriteFile(char *src, intptr_t quantity, fileHandle_t handle)
 {
-	return syscall(G_FSWriteFile, (intptr_t) src, quantity, handle);
+	return (int)syscall(G_FSWriteFile, (intptr_t) src, quantity, handle);
 }
 
-intptr_t trap_FS_SeekFile(fileHandle_t handle, intptr_t offset, intptr_t type)
+int trap_FS_SeekFile(fileHandle_t handle, intptr_t offset, intptr_t type)
 {
-	return syscall(G_FSSeekFile, handle, offset, type);
+	return (int)syscall(G_FSSeekFile, handle, offset, type);
+}
+
+intptr_t trap_FS_TellFile(fileHandle_t handle)
+{
+	return syscall(G_FSTellFile, (intptr_t) handle);
 }
 
 int trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
@@ -409,9 +414,9 @@ int trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
 					bufsize, flags);
 }
 
-intptr_t trap_Map_Extension(const char *ext_name, intptr_t mapto)
+int trap_Map_Extension(const char *ext_name, intptr_t mapto)
 {
-	return syscall(G_Map_Extension, (intptr_t) ext_name, mapto);
+	return (int)syscall(G_Map_Extension, (intptr_t) ext_name, mapto);
 }
 
 int trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const char *skin)
@@ -419,21 +424,21 @@ int trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const
 	return (int)syscall(G_Add_Bot, (intptr_t) name, bottomcolor, topcolor, (intptr_t) skin);
 }
 
-intptr_t trap_RemoveBot(intptr_t edn)
+void trap_RemoveBot(intptr_t edn)
 {
-	return syscall(G_Remove_Bot, edn);
+	syscall(G_Remove_Bot, edn);
 }
 
-intptr_t trap_SetBotUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags)
+int trap_SetBotUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags)
 {
-	return syscall(G_SetBotUserInfo, edn, (intptr_t) varname, (intptr_t) value, flags);
+	return (int)syscall(G_SetBotUserInfo, edn, (intptr_t) varname, (intptr_t) value, flags);
 }
 
-intptr_t trap_SetBotCMD(intptr_t edn, intptr_t msec, float angles_x, float angles_y, float angles_z,
+void trap_SetBotCMD(intptr_t edn, intptr_t msec, float angles_x, float angles_y, float angles_z,
 						intptr_t forwardmove, intptr_t sidemove, intptr_t upmove, intptr_t buttons,
 						intptr_t impulse)
 {
-	return syscall(G_SetBotCMD, edn, msec, PASSFLOAT(angles_x), PASSFLOAT(angles_y),
+	syscall(G_SetBotCMD, edn, msec, PASSFLOAT(angles_x), PASSFLOAT(angles_y),
 					PASSFLOAT(angles_z), forwardmove, sidemove, upmove, buttons, impulse);
 }
 
@@ -464,9 +469,9 @@ size_t strlcat(char *dst, const char *src, size_t siz)
 }
 #endif
 
-intptr_t trap_SetUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags)
+int trap_SetUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags)
 {
-	return syscall(G_SETUSERINFO, edn, (intptr_t) varname, (intptr_t) value, flags);
+	return (int)syscall(G_SETUSERINFO, edn, (intptr_t) varname, (intptr_t) value, flags);
 }
 
 void trap_VisibleTo(intptr_t viewer, intptr_t first, intptr_t len, byte *visible)
@@ -479,14 +484,14 @@ intptr_t trap_MapExtFieldPtr(const char *fieldname)
 	return syscall(G_MAPEXTFIELDPTR, (intptr_t)fieldname);
 }
 
-intptr_t trap_SetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size)
+int trap_SetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size)
 {
-	return syscall(G_SETEXTFIELDPTR, (intptr_t)ed, fieldref, (intptr_t)data, size);
+	return (int)syscall(G_SETEXTFIELDPTR, (intptr_t)ed, fieldref, (intptr_t)data, size);
 }
 
-intptr_t trap_GetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size)
+int trap_GetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size)
 {
-	return syscall(G_GETEXTFIELDPTR, (intptr_t)ed, fieldref, (intptr_t)data, size);
+	return (int)syscall(G_GETEXTFIELDPTR, (intptr_t)ed, fieldref, (intptr_t)data, size);
 }
 
 void trap_SetExtField(gedict_t *ed, const char *fieldname, intptr_t val)
@@ -514,36 +519,36 @@ int trap_particleeffectnum(const char *effectname)
 	return (int)syscall(G_PARTICLEEFFECTNUM, (intptr_t)effectname);
 }
 
-int trap_trailparticles(int effecttype, int entnum, float start_x, float start_y, float start_z, float end_x, float end_y, float end_z)
+void trap_trailparticles(int effecttype, int entnum, float start_x, float start_y, float start_z, float end_x, float end_y, float end_z)
 {
-	return (int)syscall(G_TRAILPARTICLES, (intptr_t)effecttype, entnum,
+	syscall(G_TRAILPARTICLES, (intptr_t)effecttype, entnum,
 				PASSFLOAT(start_x),	PASSFLOAT(start_y),	PASSFLOAT(start_z),
 				PASSFLOAT(end_x),	PASSFLOAT(end_y),	PASSFLOAT(end_z));
 }
 
-int trap_pointparticles(int effecttype, float org_x, float org_y, float org_z, float vel_x, float vel_y, float vel_z, int count)
+void trap_pointparticles(int effecttype, float org_x, float org_y, float org_z, float vel_x, float vel_y, float vel_z, int count)
 {
-	return (int)syscall(G_POINTPARTICLES, (intptr_t)effecttype,
+	syscall(G_POINTPARTICLES, (intptr_t)effecttype,
 				PASSFLOAT(org_x),	PASSFLOAT(org_y),	PASSFLOAT(org_z),
 				PASSFLOAT(vel_x),	PASSFLOAT(vel_y),	PASSFLOAT(vel_z), count);
 }
 
-int trap_clientstat(int statidx, int stattype, int fieldoffset)
+void trap_clientstat(int statidx, int stattype, int fieldoffset)
 {
-	return (int)syscall(G_CLIENTSTAT, statidx, stattype, fieldoffset);
+	syscall(G_CLIENTSTAT, statidx, stattype, fieldoffset);
 }
 
-int trap_pointerstat(int statidx, int stattype, void *offset)
+void trap_pointerstat(int statidx, int stattype, void *offset)
 {
-	return (int)syscall(G_POINTERSTAT, statidx, stattype, (intptr_t)offset);
+	syscall(G_POINTERSTAT, statidx, stattype, (intptr_t)offset);
 }
 
-intptr_t trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to)
+void trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to)
 {
-	return syscall(G_SETSENDNEEDED, subject, flags, to);
+	syscall(G_SETSENDNEEDED, subject, flags, to);
 }
 
-intptr_t trap_SkipEntityPhysics(intptr_t edn)
+void trap_SkipEntityPhysics(intptr_t edn)
 {
-	return syscall(G_SKIPENTITYPHYSICS, edn);
+	syscall(G_SKIPENTITYPHYSICS, edn);
 }

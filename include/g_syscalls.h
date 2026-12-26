@@ -39,18 +39,18 @@ void trap_BPrint(intptr_t level, const char *fmt, intptr_t flags);
 void trap_SPrint(intptr_t edn, intptr_t level, const char *fmt, intptr_t flags);
 void trap_CenterPrint(intptr_t edn, const char *fmt);
 void trap_Error(const char *fmt);
-intptr_t trap_spawn(void);
+int trap_spawn(void);
 void trap_remove(intptr_t edn);
 void trap_precache_sound(char *name);
 void trap_precache_model(char *name);
-intptr_t trap_precache_vwep_model(char *name);
+int trap_precache_vwep_model(char *name);
 void trap_setorigin(intptr_t edn, float origin_x, float origin_y, float origin_z);
 void trap_setsize(intptr_t edn, float min_x, float min_y, float min_z, float max_x, float max_y,
 					float max_z);
 void trap_setmodel(intptr_t edn, char *model);
 void trap_ambientsound(float pos_x, float pos_y, float pos_z, char *samp, float vol, float atten);
 void trap_sound(intptr_t edn, intptr_t channel, char *samp, float vol, float att);
-intptr_t trap_checkclient(void);
+int trap_checkclient(void);
 void trap_traceline(float v1_x, float v1_y, float v1_z, float v2_x, float v2_y, float v2_z,
 					intptr_t nomonst, intptr_t edn);
 
@@ -80,7 +80,7 @@ gedict_t* trap_findradius(gedict_t *ent, float *org, float rad);
 void trap_makestatic(intptr_t edn);
 void trap_setspawnparam(intptr_t edn);
 void trap_changelevel(const char *name, const char *entityname);
-intptr_t trap_multicast(float origin_x, float origin_y, float origin_z, intptr_t to);
+void trap_multicast(float origin_x, float origin_y, float origin_z, intptr_t to);
 // Request a PHS rail effect; requires the optional "railtrail" extension.
 void trap_railtrail(float start_x, float start_y, float start_z, float end_x, float end_y,
 					float end_z, intptr_t player, intptr_t color);
@@ -104,11 +104,12 @@ void trap_TraceCapsule(float v1_x, float v1_y, float v1_z, float v2_x, float v2_
 						intptr_t nomonst, intptr_t edn, float min_x, float min_y, float min_z,
 						float max_x, float max_y, float max_z);
 
+// Native file lengths and positions can exceed INT_MAX. Seek returns a status.
 intptr_t trap_FS_OpenFile(char *name, fileHandle_t *handle, fsMode_t fmode);
 void trap_FS_CloseFile(fileHandle_t handle);
 int trap_FS_ReadFile(char *dest, intptr_t quantity, fileHandle_t handle);
-intptr_t trap_FS_WriteFile(char *src, intptr_t quantity, fileHandle_t handle);
-intptr_t trap_FS_SeekFile(fileHandle_t handle, intptr_t offset, intptr_t type);
+int trap_FS_WriteFile(char *src, intptr_t quantity, fileHandle_t handle);
+int trap_FS_SeekFile(fileHandle_t handle, intptr_t offset, intptr_t type);
 intptr_t trap_FS_TellFile(fileHandle_t handle);
 
 #define FILELIST_GAMEDIR_ONLY	(1<<0) // if set then search in gamedir only
@@ -118,17 +119,13 @@ intptr_t trap_FS_TellFile(fileHandle_t handle);
 int trap_FS_GetFileList(const char *path, const char *extension, char *listbuf,
 								intptr_t bufsize, intptr_t flags);
 
-intptr_t trap_Map_Extension(const char *ext_name, intptr_t mapto);
-/*  return:
- 0 	success maping
- -1	not found
- -2	cannot map
- */
+// Returns the mapped slot, -1 if unavailable or -2 for an invalid slot.
+int trap_Map_Extension(const char *ext_name, intptr_t mapto);
 
 int trap_AddBot(const char *name, intptr_t bottomcolor, intptr_t topcolor, const char *skin);
-intptr_t trap_RemoveBot(intptr_t edn);
-intptr_t trap_SetBotUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags);
-intptr_t trap_SetBotCMD(intptr_t edn, intptr_t msec, float angles_x, float angles_y, float angles_z,
+void trap_RemoveBot(intptr_t edn);
+int trap_SetBotUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags);
+void trap_SetBotCMD(intptr_t edn, intptr_t msec, float angles_x, float angles_y, float angles_z,
 						intptr_t forwardmove, intptr_t sidemove, intptr_t upmove, intptr_t buttons,
 						intptr_t impulse);
 
@@ -140,7 +137,7 @@ void trap_makevectors(float *v);
 
 #define SETUSERINFO_STAR          (1<<0) // allow set star keys
 
-intptr_t trap_SetUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags);
+int trap_SetUserInfo(intptr_t edn, const char *varname, const char *value, intptr_t flags);
 
 int trap_movetogoal(float dist);
 
@@ -149,11 +146,13 @@ void trap_VisibleTo(intptr_t viewer, intptr_t first, intptr_t len, byte *visible
 // Raw calls, use _i and _f helpers instead.
 void trap_SetExtField(gedict_t *ed, const char *fieldname, intptr_t val);
 int trap_GetExtField(gedict_t *ed, const char *fieldname);
+
+// Keep the full field reference. Set and Get return 1 on success and 0 on failure.
 intptr_t trap_MapExtFieldPtr(const char *fieldname);
-intptr_t trap_SetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size);
-intptr_t trap_GetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size);
-intptr_t trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to);
-intptr_t trap_SkipEntityPhysics(intptr_t edn);
+int trap_SetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size);
+int trap_GetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size);
+void trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to);
+void trap_SkipEntityPhysics(intptr_t edn);
 
 // Checks for server support before call
 void ExtFieldSetAlpha(gedict_t *ed, float alpha);
@@ -167,7 +166,7 @@ void SetSendNeeded(gedict_t *ed, int sendflags, int unicast);
 void trap_changelevelHub(const char *name, const char *entityname, const char *startspot);
 int trap_URI_Query(const char *uri, int vmentry/*GAME_...*/, void *cbcontext, const char *mimetype, const char *data, size_t datasize);
 int trap_particleeffectnum(const char *effectname);
-int trap_trailparticles(int effecttype, int entnum, float start_x, float start_y, float start_z, float end_x, float end_y, float end_z);
-int trap_pointparticles(int effecttype, float org_x, float org_y, float org_z, float vel_x, float vel_y, float vel_z, int count);
-int trap_clientstat(int statidx, int stattype, int fieldoffset);
-int trap_pointerstat(int statidx, int stattype, void *offset);
+void trap_trailparticles(int effecttype, int entnum, float start_x, float start_y, float start_z, float end_x, float end_y, float end_z);
+void trap_pointparticles(int effecttype, float org_x, float org_y, float org_z, float vel_x, float vel_y, float vel_z, int count);
+void trap_clientstat(int statidx, int stattype, int fieldoffset);
+void trap_pointerstat(int statidx, int stattype, void *offset);
