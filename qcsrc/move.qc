@@ -456,6 +456,10 @@ void Move_ReplayBegin(float frame)
 	if (base_flags & MOVEINFO_NOWALK)
 		return;
 
+	// one who wants to see where the server has them
+	if (engine_is_ezquake && cvar("cl_nopred"))
+		return;
+
 	setsize(sim, '-16 -16 -24', '16 16 32');
 	setorigin(sim, base_org);
 
@@ -555,11 +559,11 @@ static void Move_Note(float frame)
  * one takes the channel from an earlier.
  *
  * The server holds a landing against the speed the command before left the
- * player with, and one that is heard leaves them with none; see CheckLand. It
- * holds what their feet are in against what that command left them in; see
- * WaterMove.
+ * player with, and one that is heard leaves them with none, not even what a
+ * jump pad they land on gives them; see CheckLand. It holds what their feet are
+ * in against what that command left them in; see WaterMove.
  */
-static void Move_Footing(float frame, float jumped)
+static void Move_Footing(float frame, float jumped, float pushed)
 {
 	float feet = Move_Feet();
 	float wet = feet <= CONTENT_WATER;
@@ -577,16 +581,23 @@ static void Move_Footing(float frame, float jumped)
 
 		if (landed)
 			MoveSound_Land(sim_last_vz, feet);
+
+		if (pushed)
+			MoveSound_Push();
 	}
 
-	sim_last_vz = landed ? 0 : sim.velocity_z;
+	if (landed)
+		sim.velocity_z = 0;
+
+	sim_last_vz = sim.velocity_z;
 	sim_wet = wet;
 }
 
 /*
  * The player's movement over this command, which the input_* globals hold. One
  * the server will see as it is here takes them through a teleporter it leaves
- * them in; the one still being put together may yet end somewhere else.
+ * them in; the one still being put together, as FTE's newest is, may yet end
+ * somewhere else.
  */
 void Move_Step(float frame)
 {
@@ -595,19 +606,29 @@ void Move_Step(float frame)
 	if (sim_running)
 	{
 		float held = sim.pmove_flags & PMF_JUMP_HELD;
-		float guarded;
+		float guarded, pushed = FALSE;
 
 		sim_clock += input_timelength;
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
 
 		// a jump the server discards: the 270 it adds leaves them with no speed upwards
+		// and its engine takes the button for one held since before; see SV_RunCmd
 		if (guarded && (input_buttons & BUTTON_JUMP))
+		{
 			sim.velocity_z = -270;
+			sim.pmove_flags = sim.pmove_flags | PMF_JUMP_HELD;
+		}
 
 		runstandardplayerphysics(sim);
 
-		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))
+		if ((frame < clientcommandframe || engine_is_ezquake) && !(base_flags & MOVEINFO_NOTELEPORT))
 			sim_teleported = Teleport_Take(sim);
+
+		if (!sim_teleported && !(base_flags & MOVEINFO_NOTELEPORT))
+			pushed = Push_Take(sim);
+
+		if (pushed)
+			sim_applied = TRUE;
 
 		// nothing is drawn off across a teleporter
 		if (sim_teleported)
@@ -617,8 +638,8 @@ void Move_Step(float frame)
 		}
 
 		// a jump the server discards makes no sound there either
-		if (frame < clientcommandframe)
-			Move_Footing(frame, !guarded && !held && (sim.pmove_flags & PMF_JUMP_HELD));
+		if (frame < clientcommandframe || engine_is_ezquake)
+			Move_Footing(frame, !guarded && !held && (sim.pmove_flags & PMF_JUMP_HELD), pushed);
 
 		smooth_span += input_timelength;
 		Move_SmoothAt(frame);

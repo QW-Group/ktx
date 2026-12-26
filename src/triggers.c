@@ -834,6 +834,35 @@ void teleport_use(void)
 	self->think = (func_t) SUB_Null;
 }
 
+// Tells a client where a player's origin has to be to touch this trigger.
+static void WriteTriggerReach(vec3_t lo, vec3_t hi)
+{
+	int i;
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteCoord(MSG_CSQC, lo[i]);
+	}
+
+	for (i = 0; i < 3; i++)
+	{
+		WriteCoord(MSG_CSQC, hi[i]);
+	}
+}
+
+// The engine has a player touch it when their box, a unit wider all round
+// as this one is, reaches it: see SV_LinkEdict() and SV_AreaEdicts() there.
+static void TriggerReach(gedict_t *trigger, vec3_t lo, vec3_t hi)
+{
+	int i;
+
+	for (i = 0; i < 3; i++)
+	{
+		lo[i] = trigger->s.v.absmin[i] - VEC_HULL_MAX[i] - 1;
+		hi[i] = trigger->s.v.absmax[i] - VEC_HULL_MIN[i] + 1;
+	}
+}
+
 /*
  * A teleporter, as told to a client that replays its player's movement, which
  * goes with the server's own antilag: where a player's origin has to be for
@@ -858,12 +887,7 @@ static qbool SendEntity_Teleport(int sendflags)
 		return false;
 	}
 
-	// The engine has a player touch it when their box, a unit wider all round
-	// as this one is, reaches it: see SV_LinkEdict() and SV_AreaEdicts() there.
-	VectorSet(lo, self->s.v.absmin[0] - VEC_HULL_MAX[0] - 1, self->s.v.absmin[1] - VEC_HULL_MAX[1] - 1,
-				self->s.v.absmin[2] - VEC_HULL_MAX[2] - 1);
-	VectorSet(hi, self->s.v.absmax[0] - VEC_HULL_MIN[0] + 1, self->s.v.absmax[1] - VEC_HULL_MIN[1] + 1,
-				self->s.v.absmax[2] - VEC_HULL_MIN[2] + 1);
+	TriggerReach(self, lo, hi);
 
 #ifdef BOT_SUPPORT
 	// With bots on, their code makes it wider and takes only one who is this far
@@ -879,16 +903,7 @@ static qbool SendEntity_Teleport(int sendflags)
 #endif
 
 	WriteByte(MSG_CSQC, ENT_TELEPORT);
-
-	for (i = 0; i < 3; i++)
-	{
-		WriteCoord(MSG_CSQC, lo[i]);
-	}
-
-	for (i = 0; i < 3; i++)
-	{
-		WriteCoord(MSG_CSQC, hi[i]);
-	}
+	WriteTriggerReach(lo, hi);
 
 	// as floats: the player is put exactly there, and sent off exactly that way
 	for (i = 0; i < 3; i++)
@@ -1143,6 +1158,34 @@ void trigger_push_touch(void)
 	}
 }
 
+/*
+ * What pushes whoever touches it, as told to a client that replays its
+ * player's movement; see SendEntity_Teleport().
+ */
+static qbool SendEntity_Push(int sendflags)
+{
+	vec3_t lo, hi;
+	int i;
+
+	if ((other == world) || !MovePrediction_Told(other))
+	{
+		return false;
+	}
+
+	TriggerReach(self, lo, hi);
+
+	WriteByte(MSG_CSQC, ENT_PUSH);
+	WriteTriggerReach(lo, hi);
+
+	// the velocity it gives a player, as in trigger_push_touch()
+	for (i = 0; i < 3; i++)
+	{
+		WriteFloat(MSG_CSQC, self->speed * self->s.v.movedir[i] * 10);
+	}
+
+	return true;
+}
+
 /*QUAKED trigger_push (.5 .5 .5) ? PUSH_ONCE
  Pushes the player
  */
@@ -1153,6 +1196,12 @@ void SP_trigger_push(void)
 	if (!self->speed)
 	{
 		self->speed = 1000;
+	}
+
+	if (IsAntilag1() && ExtFieldCanSetSendEntity())
+	{
+		ExtFieldSetSendEntity(self, (func_t) SendEntity_Push);
+		ExtFieldSetPvsFlags(self, 3);
 	}
 }
 
