@@ -39,6 +39,12 @@ const float TELEPORT_ECHO_NEAR	= 64;
 .vector	tele_exit;		// ... and put here,
 .vector	tele_angles;	// facing this way
 
+// One the replay has just gone through still takes it this far outside its box,
+// for this long; see Teleport_Take.
+const float TELEPORT_HOLD_NEAR	= 16;
+const float TELEPORT_HOLD_TIME	= 0.1;
+
+static float	hold_until;
 static float	turned;			// the server's count that the view has been turned up to
 static float	replay_count;	// the count as far as the replay has got
 
@@ -90,16 +96,16 @@ static float Teleport_Ahead(float a, float b)
  * has the player touch them all, and the last decides. It comes to them by
  * their numbers, but for those its area nodes keep apart.
  */
-static entity Teleport_At(.float kind, vector org)
+static entity Teleport_At(.float kind, vector org, float near)
 {
 	entity last = world;
 
 	for (entity t = world; (t = findfloat(t, kind, TRUE)); )
 	{
-		if (org_x < t.tele_lo_x || org_y < t.tele_lo_y || org_z < t.tele_lo_z)
+		if (org_x < t.tele_lo_x - near || org_y < t.tele_lo_y - near || org_z < t.tele_lo_z - near)
 			continue;
 
-		if (org_x > t.tele_hi_x || org_y > t.tele_hi_y || org_z > t.tele_hi_z)
+		if (org_x > t.tele_hi_x + near || org_y > t.tele_hi_y + near || org_z > t.tele_hi_z + near)
 			continue;
 
 		if (!last || t.entnum > last.entnum)
@@ -197,16 +203,25 @@ void Teleport_ReplayBegin(float count)
  * teleporter they are put at its exit, sent on its way out and off the ground,
  * as the server does it. The first time the replay takes them through one the
  * view turns with them, and the flash and the sound are made.
+ *
+ * News of the server that has them a few units further back can leave the
+ * command that took them just short of the teleporter, and the next one takes
+ * them: they would be back at the way in for a frame, and out again. So for a
+ * moment the one shown last takes them from a little further off.
  */
 float Teleport_Take(entity e)
 {
 	vector from = e.origin;
 	entity t;
+	float near = 0;
 
 	if (!autocvar_cl_predict_teleport)
 		return FALSE;
 
-	t = Teleport_At(is_teleporter, from);
+	if (Teleport_Ahead(turned, replay_count) && cltime < hold_until)
+		near = TELEPORT_HOLD_NEAR;
+
+	t = Teleport_At(is_teleporter, from, near);
 
 	if (!t)
 		return FALSE;
@@ -221,6 +236,7 @@ float Teleport_Take(entity e)
 	if (Teleport_Ahead(replay_count, turned))
 	{
 		turned = replay_count;
+		hold_until = cltime + TELEPORT_HOLD_TIME;
 		Teleport_Turn(t.tele_angles);
 		Teleport_Show(from, t.tele_exit);
 
@@ -243,7 +259,7 @@ void Push_Parse(void)
 // there sets their velocity, as trigger_push_touch() does on the server.
 float Push_Take(entity e)
 {
-	entity t = Teleport_At(is_push, e.origin);
+	entity t = Teleport_At(is_push, e.origin, 0);
 
 	if (!t)
 		return FALSE;
