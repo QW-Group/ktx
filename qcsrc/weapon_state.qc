@@ -686,6 +686,49 @@ static void WeaponState_Step(void)
 	WeaponState_Attack(input_buttons);
 }
 
+// what the last replay went by; see WeaponState_ReplayStands
+static float done_frame, done_acked, done_playable, done_len, done_buttons, done_impulse;
+static vector done_angles, done_move;
+
+/*
+ * Whether a replay now would end where the last one did. The player's commands
+ * come far less often than frames are drawn, and with no new one and no news
+ * from the server there is nothing to replay. A splash about to land, a hook and
+ * a mover the player stands on go by more than that, so with those it is always
+ * done again.
+ */
+static float WeaponState_ReplayStands(void)
+{
+	float same;
+
+	getinputstate(clientcommandframe);
+
+	same = (!replay_news
+	        && done_frame == clientcommandframe
+	        && done_acked == servercommandframe
+	        && done_playable == player_playable
+	        && done_len == input_timelength
+	        && done_buttons == input_buttons
+	        && done_impulse == input_impulse
+	        && done_angles == input_angles
+	        && done_move == input_movevalues
+	        && !Knock_Pending()
+	        && !Move_Riding()
+	        && !WeaponState_HookInHand());
+
+	replay_news = FALSE;
+	done_frame = clientcommandframe;
+	done_acked = servercommandframe;
+	done_playable = player_playable;
+	done_len = input_timelength;
+	done_buttons = input_buttons;
+	done_impulse = input_impulse;
+	done_angles = input_angles;
+	done_move = input_movevalues;
+
+	return same;
+}
+
 /*
  * The replay: on top of the snapshot, every command the server has not seen,
  * with the player moved over each. Where the weapon is not predicted the
@@ -719,6 +762,13 @@ void WeaponState_Replay(void)
 	{
 		ws_presented = ws_server;
 		Move_ReplayAlone();
+		return;
+	}
+
+	if (WeaponState_ReplayStands())
+	{
+		Move_ReplayEnd();
+		Hook_ReplayEnd();
 		return;
 	}
 

@@ -816,6 +816,12 @@ void Move_ReplayEnd(void)
 	move_view_shift = org - pmove_org;
 }
 
+// On a plat, a door or a train of ours the player goes with it, on every frame.
+float Move_Riding(void)
+{
+	return base_ride || own_ride;
+}
+
 /*
  * The player's movement replayed on its own, where the weapon is not: over
  * every command the server has not run, and the one still being put together,

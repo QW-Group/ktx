@@ -311,3 +311,6 @@ vector	move_view_shift;
 float	hook_predicting;	// it is drawn from the prediction this frame
 float	hook_custom_models;	// the server uses the star and chain models
 float	hook_own_entnum;	// the server's entity for it, or 0
+
+// The server has told us something since the last replay; see WeaponState_ReplayStands.
+float replay_news;

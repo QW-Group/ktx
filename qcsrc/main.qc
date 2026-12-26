@@ -41,6 +41,8 @@ void CSQC_Ent_Update(float isnew)
 {
 	float kind = readbyte();
 
+	replay_news = TRUE;
+
 	switch (kind)
 	{
 	case ENT_WEAPONINFO:
@@ -76,6 +78,8 @@ void CSQC_Ent_Update(float isnew)
 
 void CSQC_Ent_Remove(void)
 {
+	replay_news = TRUE;
+
 	if (autocvar_cl_predict_debug)
 		print(sprintf("csqc: server removed #%g\n", self.entnum));
 
