@@ -21,7 +21,7 @@
 #include "g_local.h"
 #include "stats.h"
 
-int max_cmd_len = 0;
+static size_t max_cmd_len;
 
 qbool is_rules_change_allowed(void);
 void SendMessage(char *name);
@@ -1430,14 +1430,17 @@ void Init_cmds(void)
 
 	for (; i < cmds_cnt; i++)
 	{
+		size_t len;
+
 		if (strnull(cmds[i].name) || !(cmds[i].f))
 		{
 			G_Error("Init_cmds: null");
 		}
 
-		if ((int)strlen(cmds[i].name) > max_cmd_len)
+		len = strlen(cmds[i].name);
+		if (len > max_cmd_len)
 		{
-			max_cmd_len = strlen(cmds[i].name);
+			max_cmd_len = len;
 		}
 
 		if (cmds[i].cf_flags & CF_PLR_ADMIN)

@@ -3734,6 +3734,7 @@ void Print_Scores(void)
 	char buf[1024] =
 		{ 0 }, *last_va;
 
+	size_t width, length;
 	int i, minutes = 0, seconds = 0, ts = 0, es = 0, ls = iKey(self, "ls")
 			+ (iKey(self, "ktpl") ? 12 : 0);
 
@@ -3921,12 +3922,14 @@ void Print_Scores(void)
 		}
 	}
 
-	// add spaces, so line in most cases is don't move from side to side during frags changes
-	if ((i = (isCTF() ? sizeof("  [-zzzzz]") - 1 : sizeof("  t:xxxxx  e:yyyyy  [-zzzzz]") - 1)
-			- strlen(last_va)) > 0)
+	// Keep the score display steady as frag counts change.
+	width = isCTF() ? sizeof("  [-zzzzz]") - 1 : sizeof("  t:xxxxx  e:yyyyy  [-zzzzz]") - 1;
+	length = strlen(last_va);
+	if (length < width)
 	{
 		int offset = strlen(buf);
 
+		i = (int)(width - length);
 		i = bound(0, i, (int)sizeof(buf) - offset - 1);
 		memset((void*)(buf + offset), (int)' ', i);
 		buf[i + offset] = 0;
