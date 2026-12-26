@@ -798,7 +798,6 @@ void WeaponState_Replay(void)
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
 		Move_NewestBegin();
-		Hook_NewestBegin();
 		Knock_Apply(clientcommandframe, ws_predicted.client_time,
 		            (clientcommandframe - 1) <= threshold);
 		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
