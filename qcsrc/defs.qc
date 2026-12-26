@@ -35,6 +35,9 @@ const float ENT_TELEPORT	= 6;
 // weapon state: one byte carries the respawn generation above the weapon index
 const float WEAPONINFO_WEAPON_MASK		= 0x0f;
 const float WEAPONINFO_GENERATION_SHIFT	= 4;
+// and one the next weapon above the scheduled state
+const float WEAPONINFO_THINK_MASK		= 0x0f;
+const float WEAPONINFO_NEXT_SHIFT		= 4;
 
 // projectile payload
 enumflags
@@ -100,7 +103,10 @@ enumflags
 {
 	PRDFL_MIDAIR,
 	PRDFL_COILGUN,
-	PRDFL_YAWNMODE
+	PRDFL_YAWNMODE,
+	PRDFL_NOGRENADES,	// all fired, where they are counted apart from the rockets
+	PRDFL_DISCHARGE,	// the lightning gun lets all of its cells go at once under water
+	PRDFL_HOLDFIRE		// nobody fires yet, though they may change weapons
 };
 
 // Not a flag: the server sends this as the whole byte to disable prediction.
@@ -118,6 +124,9 @@ enumflags
 	IT_LIGHTNING,
 	IT_AXE			= 4096,
 	IT_INVISIBILITY	= 524288,
+	IT_INVULNERABILITY	= 1048576,
+	IT_SUIT			= 2097152,
+	IT_QUAD			= 4194304,
 	IT_HOOK			= 8388608
 };
 

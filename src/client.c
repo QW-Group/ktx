@@ -1680,7 +1680,7 @@ qbool WeaponPrediction_SendEntity(int sendflags)
 
 	WriteFloat(MSG_CSQC, owner->attack_finished);
 	WriteFloat(MSG_CSQC, owner->client_nextthink);
-	WriteByte(MSG_CSQC, owner->client_thinkindex);
+	WriteByte(MSG_CSQC, (W_NextWeapon(owner) << WEAPONINFO_NEXT_SHIFT) | (int)owner->client_thinkindex);
 
 	WriteFloat(MSG_CSQC, owner->client_time);
 	WriteByte(MSG_CSQC, owner->s.v.weaponframe);
@@ -5002,12 +5002,25 @@ void PlayerPostThink(void)
 		self->client_predflags = (int)self->client_predflags | PRDFL_YAWNMODE;
 	}
 
+	// Clan arena counts grenades apart, and only the rockets are sent. Before
+	// the match there is no counting, and nobody runs out.
+	if (isCA() && (match_in_progress == 2) && !self->ca_ammo_grenades)
+	{
+		self->client_predflags = (int)self->client_predflags | PRDFL_NOGRENADES;
+	}
+
 	// Instagib retimes the shotgun by its mode, and with custom models also
 	// replaces its model and sound. The flag says none of that, so a predicting
 	// client stands aside.
 	if (cvar("k_instagib"))
 	{
 		self->client_predflags = (int)self->client_predflags | PRDFL_COILGUN;
+	}
+
+	// under water the lightning gun lets all of its cells go at once, see W_FireLightning()
+	if (match_in_progress == 2)
+	{
+		self->client_predflags = (int)self->client_predflags | PRDFL_DISCHARGE;
 	}
 
 	// disable weapon prediction when tracking another player
@@ -5020,11 +5033,8 @@ void PlayerPostThink(void)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
-	else if (!readytostart())
-	{
-		self->client_predflags = PRDFL_FORCEOFF;
-	}
-	else if (!CA_can_fire(self))
+	// the impulses pick players
+	else if (k_captains == 2)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
@@ -5032,14 +5042,10 @@ void PlayerPostThink(void)
 	{
 		self->client_predflags = PRDFL_FORCEOFF;
 	}
-	else if ((match_in_progress == 1) || prewar_denied(true))
+	// see W_WeaponFrame()
+	else if (!readytostart() || !CA_can_fire(self) || (match_in_progress == 1) || prewar_denied(true))
 	{
-		self->client_predflags = PRDFL_FORCEOFF;
-	}
-	// no LG prediction underwater, where the gun discharges instead
-	else if ((self->s.v.weapon == IT_LIGHTNING) && (self->s.v.waterlevel > 1))
-	{
-		self->client_predflags = PRDFL_FORCEOFF;
+		self->client_predflags = (int)self->client_predflags | PRDFL_HOLDFIRE;
 	}
 
 	WeaponPrediction_MarkSendFlags();

@@ -783,6 +783,8 @@ typedef struct fb_entvars_s {
 /* A player's weapon state: the respawn generation is packed above the four-bit weapon index. */
 #define WEAPONINFO_WEAPON_MASK		0x0f
 #define WEAPONINFO_GENERATION_SHIFT 4
+/* and the weapon that comes in hand once this one has run dry above the scheduled state */
+#define WEAPONINFO_NEXT_SHIFT 4
 
 #define PROJECTILE_ORIGIN			(1 << 0)
 #define PROJECTILE_MODEL			(1 << 1)

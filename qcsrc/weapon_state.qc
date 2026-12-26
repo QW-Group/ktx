@@ -15,7 +15,9 @@ typedef struct
 	float	frame;
 	float	predflags;
 	float	ping;
+	float	next_index;		// the weapon that comes in hand once this one has run dry
 	float	nails_spent;	// by shots replayed on top of the snapshot; never sent
+	float	cells_spent;	// ... and by the bolts
 } wstate_t;
 
 wstate_t	ws_server;		// the last snapshot the server sent
@@ -161,13 +163,14 @@ static void WeaponState_RecoverAxeChain(void)
 
 void WeaponState_Parse(float isnew)
 {
-	float enc;
+	float enc, generation;
 
 	// all of it, every time; see WeaponPrediction_SendEntity() on the server
 	ws_server.impulse = readbyte();
 
 	enc = readbyte();
 	ws_server.weapon_index = enc & WEAPONINFO_WEAPON_MASK;
+	generation = enc >> WEAPONINFO_GENERATION_SHIFT;
 
 	ws_server.ammo[AMMO_SHELLS] = readbyte();
 	ws_server.ammo[AMMO_NAILS] = readbyte();
@@ -176,7 +179,10 @@ void WeaponState_Parse(float isnew)
 
 	ws_server.attack_finished = readfloat();
 	ws_server.client_nextthink = readfloat();
-	ws_server.client_thinkindex = readbyte();
+
+	enc = readbyte();
+	ws_server.client_thinkindex = enc & WEAPONINFO_THINK_MASK;
+	ws_server.next_index = enc >> WEAPONINFO_NEXT_SHIFT;
 
 	ws_server.client_time = readfloat();
 	ws_server.frame = readbyte();
@@ -184,7 +190,7 @@ void WeaponState_Parse(float isnew)
 	ws_server.predflags = readbyte();
 	ws_server.ping = readbyte() / 1000;
 
-	WeaponState_NoteGeneration(enc >> WEAPONINFO_GENERATION_SHIFT);
+	WeaponState_NoteGeneration(generation);
 	WeaponState_RecoverAxeChain();
 
 	/*
@@ -236,6 +242,20 @@ static float WeaponState_Ammo(float pool)
 	return ws_predicted.ammo[AMMO_NONE];
 }
 
+// What is left of it with the shots that are being replayed paid for. Only
+// nails and cells can go twice in a round trip.
+static float WeaponState_Left(float pool)
+{
+	float left = WeaponState_Ammo(pool);
+
+	if (pool == AMMO_NAILS)
+		left -= ws_predicted.nails_spent;
+	if (pool == AMMO_CELLS)
+		left -= ws_predicted.cells_spent;
+
+	return left;
+}
+
 // Whether the player could switch to this weapon: they have to be carrying it
 // and hold enough of what it fires.
 static float WeaponState_CanSelect(float idx)
@@ -243,7 +263,7 @@ static float WeaponState_CanSelect(float idx)
 	if (!(Player_Items() & weapons[idx].itemflag))
 		return FALSE;
 
-	return WeaponState_Ammo(weapons[idx].ammo) >= weapons[idx].ammo_min;
+	return WeaponState_Left(weapons[idx].ammo) >= weapons[idx].ammo_min;
 }
 
 enum
@@ -265,19 +285,66 @@ static float WeaponState_HookInHand(void)
 	return Weapon_ItemFlag(ws_predicted.weapon_index) == IT_HOOK;
 }
 
+/*
+ * The next weapon the player can use, or the one before; see
+ * CycleWeaponCommand. The hook is between the axe and the shotgun.
+ */
+static float WeaponState_Cycle(float forward)
+{
+	float idx = ws_predicted.weapon_index;
+
+	for (float i = 1; i < weapons.length; i++)
+	{
+		if (forward)
+			idx = (idx == 1) ? 9 : (idx == 9) ? 2 : (idx == 8) ? 1 : idx + 1;
+		else
+			idx = (idx == 2) ? 9 : (idx == 9) ? 1 : (idx <= 1) ? 8 : idx - 1;
+
+		if (WeaponState_CanSelect(idx))
+			return idx;
+	}
+
+	return 0;
+}
+
+static void WeaponState_Take(float idx)
+{
+	// the time its sound may be heard again at is kept, as on the server
+	// The switch is replayed until the server has seen it; by then the bolt may
+	// be that of a later shot, with the gun taken up again.
+	if (frame_may_projectile && Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+		Beam_Clear();
+
+	ws_predicted.weapon_index = idx;
+	WeaponState_Unschedule();
+	ws_predicted.frame = 0;
+}
+
+/*
+ * What they hold has run dry, and the server puts another weapon in the
+ * player's hands. It has said which with the last snapshot, for what they held
+ * then; if there is nothing left for that one either, it is left to its word.
+ */
+static void WeaponState_RunDry(void)
+{
+	if (WeaponState_CanSelect(ws_predicted.next_index))
+		WeaponState_Take(ws_predicted.next_index);
+}
+
 static float WeaponState_Switch(float impulse)
 {
 	float idx, hook;
+	float cycle = (impulse == 10 || impulse == 12);
 
 	// The server refuses to switch until the current animation finishes, and
-	// remembers the impulse until then.
-	if (ws_predicted.client_time < ws_predicted.attack_finished)
+	// remembers the impulse until then. Only the hook can be had at once.
+	if (ws_predicted.client_time < ws_predicted.attack_finished && impulse != 22)
 		return SWITCH_BLOCKED;
 
-	idx = Weapon_ForImpulse(impulse);
+	idx = cycle ? WeaponState_Cycle(impulse == 10) : Weapon_ForImpulse(impulse);
 
 	// In CTF, choosing the axe with the axe in hand chooses the hook.
-	if (idx && weapons[idx].itemflag == IT_AXE
+	if (!cycle && idx && weapons[idx].itemflag == IT_AXE
 		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_AXE)
 	{
 		hook = Weapon_ForItem(IT_HOOK);
@@ -285,7 +352,7 @@ static float WeaponState_Switch(float impulse)
 		if (hook && WeaponState_CanSelect(hook))
 			idx = hook;
 	}
-	else if (idx && weapons[idx].itemflag == IT_HOOK && !WeaponState_HookInHand())
+	else if (!cycle && idx && weapons[idx].itemflag == IT_HOOK && !WeaponState_HookInHand())
 	{
 		// Asking for the hook by name with another weapon in hand calls back
 		// one that is out, before the server looks at whether it is carried.
@@ -301,12 +368,7 @@ static float WeaponState_Switch(float impulse)
 	if (ws_predicted.weapon_index == idx)
 		return SWITCH_APPLIED;
 
-	if (Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
-		WeaponState_ResetLightning();
-
-	ws_predicted.weapon_index = idx;
-	WeaponState_Unschedule();
-	ws_predicted.frame = max(0, weapons[idx].anim[0].frame);
+	WeaponState_Take(idx);
 	return SWITCH_APPLIED;
 }
 
@@ -436,6 +498,10 @@ static float WeaponState_FiredAs(float idx, float flags)
 	float item = weapons[idx].itemflag;
 	float nails, nailgun;
 
+	// the last shell in a super shotgun goes as the shotgun's would
+	if (item == IT_SUPER_SHOTGUN && ws_predicted.ammo[AMMO_SHELLS] == 1)
+		return Weapon_ForItem(IT_SHOTGUN);
+
 	if (!(flags & ANIM_PROJECTILE))
 		return idx;
 	if (item != IT_NAILGUN && item != IT_SUPER_NAILGUN)
@@ -460,6 +526,25 @@ static float WeaponState_FiredAs(float idx, float flags)
 	}
 
 	return idx;
+}
+
+// Whether the weapon has nothing left to fire.
+static float WeaponState_Dry(float idx)
+{
+	float pool = weapons[idx].ammo;
+
+	if (weapons[idx].itemflag == IT_GRENADE_LAUNCHER && (ws_predicted.predflags & PRDFL_NOGRENADES))
+		return TRUE;
+
+	return pool != AMMO_NONE && WeaponState_Left(pool) < 1;
+}
+
+// Whether the weapon lets all of its cells go at once where the player is now.
+// The server shows that; it is no shot.
+static float WeaponState_Discharges(float idx)
+{
+	return weapons[idx].itemflag == IT_LIGHTNING && (ws_predicted.predflags & PRDFL_DISCHARGE)
+		&& Move_Submerged();
 }
 
 static void WeaponState_Enter(float a, float buttons)
@@ -494,7 +579,7 @@ static void WeaponState_Enter(float a, float buttons)
 		/*
 		 * Every state in the table leaves .alt at 0, so this asks whether this
 		 * weapon has an idle state to fall back to. Lightning's state 0 is an
-		 * attack entry rather than an idle one, so it simply stops.
+		 * attack entry rather than an idle one, so it simply stops, at rest.
 		 */
 		if (weapons[idx].anim[anim.alt].flags & ANIM_DEFAULT)
 		{
@@ -503,11 +588,34 @@ static void WeaponState_Enter(float a, float buttons)
 		else
 		{
 			WeaponState_Unschedule();
+			ws_predicted.frame = 0;
 		}
 		return;
 	}
 
+	if (flags & ANIM_BRANCH)
+	{
+		if (WeaponState_Discharges(idx))
+		{
+			WeaponState_Unschedule();
+			ws_predicted.frame = 0;
+			return;
+		}
+
+		if (WeaponState_Dry(idx))
+		{
+			WeaponState_Unschedule();
+			ws_predicted.frame = 0;
+			WeaponState_RunDry();
+			ws_predicted.attack_finished = ws_predicted.client_time + LG_ATTACK_TIME;	// and the nailguns'
+			return;
+		}
+	}
+
 	WeaponState_PlayEffects(WeaponState_FiredAs(idx, flags), a);
+
+	if (flags & ANIM_LGBEAM)
+		ws_predicted.cells_spent++;
 
 	WeaponState_SetFrame(anim.frame);
 
@@ -605,6 +713,9 @@ static void WeaponState_Attack(float buttons)
 		return;
 	}
 
+	if (WeaponState_Dry(idx) || WeaponState_Discharges(idx))
+		return;
+
 	// State 0 is where every weapon is entered: the idle state it returns to
 	// between shots, and the one it fires from. Not being an attack entry means
 	// this weapon does not fire at all.
@@ -656,6 +767,10 @@ static void WeaponState_Step(void)
 		return;
 	}
 
+	float buttons = input_buttons;
+	if (ws_predicted.predflags & PRDFL_HOLDFIRE)
+		buttons -= buttons & BUTTON_ATTACK;
+
 	ws_predicted.client_time += input_timelength;
 
 	if (input_impulse)
@@ -671,7 +786,13 @@ static void WeaponState_Step(void)
 	if (ws_predicted.client_time - respawn_clock < RESPAWN_GUARD)
 		return;
 
-	WeaponState_Think(input_buttons);
+	if (ws_predicted.client_time > ws_predicted.attack_finished
+		&& WeaponState_Dry(ws_predicted.weapon_index))
+	{
+		WeaponState_RunDry();
+	}
+
+	WeaponState_Think(buttons);
 
 	if (ws_predicted.impulse)
 	{
@@ -683,7 +804,7 @@ static void WeaponState_Step(void)
 		ws_predicted.impulse = 0;
 	}
 
-	WeaponState_Attack(input_buttons);
+	WeaponState_Attack(buttons);
 }
 
 /*
@@ -759,8 +880,10 @@ void WeaponState_Replay(void)
 		 */
 		Hook_SetFrame(f, f <= threshold);
 		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
+		// the hook goes by the clock the command ends with, unlike a splash
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
-		                                      ws_predicted.client_time));
+		                                      ws_predicted.client_time
+		                                      + input_timelength));
 
 		Move_Step(f);
 
@@ -801,7 +924,8 @@ void WeaponState_Replay(void)
 		Hook_NewestBegin();
 		Knock_Apply(clientcommandframe, ws_predicted.client_time,
 		            (clientcommandframe - 1) <= threshold);
-		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
+		Hook_PreMove(WeaponState_HookInHand(),
+		             ws_predicted.client_time + input_timelength);
 		Move_Step(clientcommandframe);
 		Hook_PostMove(WeaponState_HookInHand(),
 		              ws_predicted.client_time + input_timelength);
@@ -826,6 +950,8 @@ void WeaponState_Replay(void)
 // we have nothing trustworthy to show.
 static float WeaponState_Visible(void)
 {
+	float shown = cvar("r_drawviewmodel");
+
 	if (!Pred_WeaponEnabled())
 		return FALSE;
 	if (!ws_have_state || ws_stale)
@@ -838,10 +964,13 @@ static float WeaponState_Visible(void)
 		return FALSE;
 	if (Weapon_ItemFlag(ws_presented.weapon_index) == IT_HOOK && !Hook_Predictable())
 		return FALSE;
-	if (!cvar("r_drawviewmodel"))
+	if (!shown || (engine_is_ezquake && shown == 2 && cvar("fov") > 90))
 		return FALSE;
-	if ((Player_Items() & IT_INVISIBILITY) && !cvar("r_drawviewmodelinvis"))
+	if ((Player_Items() & IT_INVISIBILITY)
+		&& !cvar(engine_is_ezquake ? "r_drawviewmodel_invisible" : "r_drawviewmodelinvis"))
+	{
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -849,7 +978,7 @@ static float WeaponState_Visible(void)
 // Returns true when we are drawing the gun ourselves.
 float WeaponState_Present(void)
 {
-	float mdl, pose;
+	float mdl, pose, items;
 
 	if (!WeaponState_Visible())
 	{
@@ -890,6 +1019,15 @@ float WeaponState_Present(void)
 	viewweapon.origin = [cvar("cl_gunz"), -cvar("cl_gunx"), -cvar("cl_guny")];
 	viewweapon.angles = [cvar("cl_gunanglex"), cvar("cl_gunangley"),
 	                     cvar("cl_gunanglez")];
+
+	// ezQuake tints its own gun by the powerups; its effect bits are the server's
+	if (engine_is_ezquake)
+	{
+		items = Player_Items();
+		viewweapon.effects = ((items & IT_QUAD) ? SVEF_BLUE : 0)
+			| ((items & IT_INVULNERABILITY) ? SVEF_RED : 0)
+			| ((items & IT_SUIT) ? SVEF_GREEN : 0);
+	}
 
 	addentity(viewweapon);
 	return TRUE;
