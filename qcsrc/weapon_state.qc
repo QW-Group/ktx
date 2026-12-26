@@ -791,13 +791,11 @@ void WeaponState_Replay(void)
 
 	/*
 	 * The frame being assembled fires nothing, but it has moved the player as
-	 * far as it has got, as the engine's own prediction has. So the player and
-	 * the hook follow it too.
+	 * far as it has got. So the player and the hook follow it too.
 	 */
 	if (getinputstate(clientcommandframe))
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
-		Move_NewestBegin();
 		Knock_Apply(clientcommandframe, ws_predicted.client_time,
 		            (clientcommandframe - 1) <= threshold);
 		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);

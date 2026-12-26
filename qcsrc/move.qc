@@ -80,17 +80,6 @@ static float	sim_clock;		// the clock as the command just replayed ended
 static float	sim_spawn;		// clock_spawn, or long before where the clock is not known for the base
 
 /*
- * The replay moves in whole commands, and what is drawn need not: ezQuake can
- * draw the player on their way from where one command left them to where the
- * next does; see Move_EngineLerps. The newest command, when it was first seen
- * and how long it runs for say how far on that way a frame is.
- */
-static float	move_cmd_frame;		// the newest command, and when it was first seen
-static float	move_cmd_time;
-static float	move_cmd_len;		// how long it runs for
-static float	move_cmd_have;		// it has been replayed this view frame
-
-/*
  * Where the player is drawn, with what the engine works the view out from, and
  * whether they are drawn there on this frame. A frame that does not set
  * own_now leaves the engine's view as it is.
@@ -101,43 +90,8 @@ static float	own_prev;		// ... and was on the last frame
 static vector	own_org;
 static vector	own_vel;
 static float	own_flags;
-static entity	own_ride;		// the plat, door or train of ours they stand on, or world; see Mover_Ridden
 static float	own_stale;		// the replay could not move them on this frame; see Move_ReplayEnd
 static vector	own_shift_prev;	// how far from the engine's player they were drawn on the last frame
-
-/*
- * ezQuake builds whole commands at its physics rate, predicts the player
- * through the newest one once, and draws them between where the last three
- * commands left them, on a clock made of the commands' lengths that runs a
- * little behind the present; see CL_LerpMove in its cl_pred.c. The player is
- * drawn from the replay the same way. A view that started over on each command
- * would stand still for a frame each time.
- *
- * A player who rides a plat, a door or a train of ours is drawn between
- * commands on it. Each command left them where it was as that command was
- * first replayed, and it has gone on since; drawn between those places, they
- * would be behind it by as much as they are drawn behind the present. So what
- * each command left them standing on is kept with where it was then, and each
- * place is brought on by as far as it has gone since.
- */
-const float		LERP_JUMP		= 100;	// a step further than this on any axis is not drawn across
-
-static float	lerp_frame;		// the newest command the history was moved on for
-static vector	lerp_org0;		// where the newest command left the player
-static vector	lerp_org1;		// ... and the one before it
-static vector	lerp_org2;
-static float	lerp_time0;		// when each of those ends, on that clock
-static float	lerp_time1;
-static float	lerp_time2;
-static entity	lerp_ride0;		// the plat, door or train of ours each left them standing on, or world,
-static entity	lerp_ride1;
-static entity	lerp_ride2;
-static vector	lerp_rode0;		// ... and where that was then
-static vector	lerp_rode1;
-static vector	lerp_rode2;
-static float	lerp_latency;	// how far behind the present the player is drawn
-static float	lerp_now;		// the player is drawn this way on this frame
-static float	lerp_prev;		// ... and was on the last frame
 
 /*
  * The server's word on the player can put them where the replay did not have
@@ -163,7 +117,7 @@ const float		SMOOTH_MAX		= 64;	// one this long is a teleport or the like; no mo
 static float	smooth_frame;	// the command kept, or -1
 static vector	smooth_org;		// where the replay left the player after it
 static entity	smooth_ride;	// the plat, door or train of ours they stood on then, or world,
-static vector	smooth_rode;	// ... and where that was; see lerp_ride0
+static vector	smooth_rode;	// ... and where that was; see Move_Carried
 static float	smooth_span;	// how long the commands replayed so far run for
 static vector	smooth_off;		// how far from where the replay has them the player is drawn
 static float	smooth_time;	// when that was last brought down
@@ -323,15 +277,6 @@ void Move_FrameBegin(void)
 	own_shift_prev = move_view_shift;
 	own_prev = own_now;
 	own_now = FALSE;
-	lerp_prev = lerp_now;
-	lerp_now = FALSE;
-
-	if (clientcommandframe != move_cmd_frame)
-	{
-		move_cmd_frame = clientcommandframe;
-		move_cmd_time = cltime;
-	}
-
 	move_view_shift = '0 0 0';
 }
 
@@ -441,7 +386,6 @@ void Move_ReplayBegin(float frame)
 	sim_applied = FALSE;
 	sim_teleported = FALSE;
 	sim_stale = FALSE;
-	move_cmd_have = FALSE;
 	smooth_span = 0;
 
 	if (!player_playable)
@@ -635,155 +579,6 @@ float Move_Teleported(void)
 }
 
 /*
- * The newest command is about to be replayed, and the input_* globals hold it.
- * Keeps how long it runs for; see move_cmd_frame.
- */
-void Move_NewestBegin(void)
-{
-	move_cmd_have = TRUE;
-	move_cmd_len = input_timelength;
-}
-
-// Whether ezQuake draws its player between commands, as Move_Between does.
-static float Move_EngineLerps(void)
-{
-	if (!engine_is_ezquake)
-		return FALSE;
-
-	return cvar("cl_independentPhysics") && !cvar("cl_nolerp");
-}
-
-/*
- * How far a frame has got from the command before the newest to the newest,
- * for what is drawn on its way between the two where the player is; see
- * Move_Between. Elsewhere it is always all the way: FTE's newest command is the
- * one still being put together, which grows with the view.
- */
-float Move_ViewFraction(void)
-{
-	if (!Move_EngineLerps() || !move_cmd_have || move_cmd_len <= 0)
-		return 1;
-
-	return bound(0, (cltime - move_cmd_time) / move_cmd_len, 1);
-}
-
-/*
- * Where ezQuake would draw the player, as it draws its own: between where the
- * last three commands left them, on its clock; see lerp_frame. target is where
- * the replay has them after the newest command, when have says it could move
- * them; otherwise there is only the history to go on.
- */
-static vector Move_Between(float have, vector target)
-{
-	float newcmd = (move_cmd_frame != lerp_frame);
-	float len = SERVER_FRAME;
-	float steps, simtime, tfrom, tto;
-	vector from, to, d;
-	entity ride = own_ride;
-
-	if (move_cmd_have && move_cmd_len > 0)
-		len = move_cmd_len;
-
-	if (!lerp_prev)
-	{
-		// not drawn this way on the last frame, so the history starts over
-		if (!have)
-			return pmove_org + own_shift_prev;
-
-		lerp_org0 = target;
-		lerp_org1 = target;
-		lerp_org2 = target;
-		lerp_time0 = cltime;
-		lerp_time1 = lerp_time0 - len;
-		lerp_time2 = lerp_time1 - len;
-		lerp_ride0 = ride;
-		lerp_ride1 = ride;
-		lerp_ride2 = ride;
-		lerp_rode0 = ride.origin;
-		lerp_rode1 = ride.origin;
-		lerp_rode2 = ride.origin;
-		lerp_latency = len;
-		lerp_frame = move_cmd_frame;
-		newcmd = FALSE;
-	}
-	else if (newcmd)
-	{
-		// A command the player could not be moved over is taken to have gone
-		// as the one before it did, on what they stood on then.
-		if (!have)
-		{
-			ride = lerp_ride0;
-			from = Move_Carried(lerp_org0, lerp_ride0, lerp_rode0);
-			target = from + (from - Move_Carried(lerp_org1, lerp_ride1, lerp_rode1));
-		}
-
-		/*
-		 * The clock moves on by every command since the last frame, as the
-		 * engine's does when it draws more slowly than it builds them. Only
-		 * the newest one's length is known here, and they are much alike.
-		 */
-		steps = bound(1, move_cmd_frame - lerp_frame, PRED_BACKUP);
-
-		lerp_org2 = lerp_org1;
-		lerp_org1 = lerp_org0;
-		lerp_org0 = target;
-		lerp_time2 = lerp_time1;
-		lerp_time1 = lerp_time0;
-		lerp_time0 = lerp_time0 + len * steps;
-		lerp_ride2 = lerp_ride1;
-		lerp_ride1 = lerp_ride0;
-		lerp_ride0 = ride;
-		lerp_rode2 = lerp_rode1;
-		lerp_rode1 = lerp_rode0;
-		lerp_rode0 = ride.origin;
-		lerp_frame = move_cmd_frame;
-	}
-
-	lerp_now = TRUE;
-
-	/*
-	 * The engine keeps how far behind the present it draws between the oldest
-	 * and the newest command it holds, and takes a little off it with each new
-	 * one, so the view creeps towards the present. Where the player is drawn
-	 * goes by the clock as it stood before it was put right, as there.
-	 */
-	simtime = cltime - lerp_latency;
-
-	if (simtime > lerp_time0)
-		lerp_latency = cltime - lerp_time0;
-	else if (simtime < lerp_time2)
-		lerp_latency = cltime - lerp_time2;
-	else if (newcmd)
-		lerp_latency = lerp_latency - min(len * 0.005, 0.001);
-
-	if (simtime > lerp_time1)
-	{
-		from = Move_Carried(lerp_org1, lerp_ride1, lerp_rode1);
-		to = Move_Carried(lerp_org0, lerp_ride0, lerp_rode0);
-		tfrom = lerp_time1;
-		tto = lerp_time0;
-	}
-	else
-	{
-		from = Move_Carried(lerp_org2, lerp_ride2, lerp_rode2);
-		to = Move_Carried(lerp_org1, lerp_ride1, lerp_rode1);
-		tfrom = lerp_time2;
-		tto = lerp_time1;
-	}
-
-	// a teleport, or the like, is not drawn on the way
-	d = to - from;
-
-	if (fabs(d_x) > LERP_JUMP || fabs(d_y) > LERP_JUMP || fabs(d_z) > LERP_JUMP)
-		return Move_Carried(lerp_org0, lerp_ride0, lerp_rode0);
-
-	if (tto <= tfrom)
-		return to;
-
-	return from + d * bound(0, (simtime - tfrom) / (tto - tfrom), 1);
-}
-
-/*
  * The end of a replay. The player is drawn where it has them. A replay that
  * could not move them from its base has them follow the engine's player from
  * where they were drawn on the last frame: left to the engine for a frame and
@@ -799,16 +594,12 @@ void Move_ReplayEnd(void)
 		org = Move_Smoothed(sim.origin);
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
-		own_ride = Mover_Ridden(sim, base_ride);
 		Teleport_ReplayEnd();
 	}
 	else if (!sim_stale || !own_prev)
 	{
 		return;
 	}
-
-	if (Move_EngineLerps())
-		org = Move_Between(sim_running, org);
 
 	own_org = org;
 	own_now = TRUE;
@@ -843,20 +634,18 @@ void Move_ReplayAlone(void)
 	}
 
 	if (getinputstate(clientcommandframe))
-	{
-		Move_NewestBegin();
 		Move_Step(clientcommandframe);
-	}
 
 	Move_ReplayEnd();
 }
 
 /*
  * For cl_predict_debug, on every frame the player is drawn where the replay has
- * them: how far that is from the engine's player, told of once a second. With
- * nothing done to the player the figure should be near nothing in ezQuake. FTE
- * draws its own player about a network frame in the past and the replay runs
- * to the present, so there it comes to a few units while they run.
+ * them: how far that is from the engine's player, told of once a second. The
+ * replay runs to the present, and the engine draws its own player a little in
+ * the past: FTE about a network frame, and ezQuake between where its last
+ * commands left them. So with nothing done to the player the figure comes to a
+ * few units while they run.
  */
 static void Move_Report(void)
 {
