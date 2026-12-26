@@ -3526,9 +3526,9 @@ void BackFromLag(void)
 
 void wp_wrap_cat(char *s, char *buf, int size)
 {
-	const int max_line = 40; // 320 / 8 = 40
+	const size_t max_line = 40; // 320 / 8 = 40
 	char *n_pos = strrchr(buf, '\n');
-	int s_len = strlen(s), b_len = strlen(n_pos ? n_pos : buf);
+	size_t s_len = strlen(s), b_len = strlen(n_pos ? n_pos : buf);
 
 	strlcat(buf, (s_len + b_len > max_line) ? "\n" : " ", size);
 	strlcat(buf, s, size);

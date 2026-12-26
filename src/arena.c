@@ -706,7 +706,7 @@ void RocketArenaPre(void)
 void ra_PlayerStats(void)
 {
 	gedict_t *p;
-	int i, pL = 0;
+	size_t i, pL = 0;
 
 	if (!isRA())
 	{

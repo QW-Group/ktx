@@ -30,7 +30,7 @@
 
 int numSpawnVars;
 char *spawnVars[MAX_SPAWN_VARS][2];	// key / value pairs
-int numSpawnVarChars;
+size_t numSpawnVarChars;
 char spawnVarChars[MAX_SPAWN_VARS_CHARS];
 
 qbool G_SpawnString(const char *key, const char *defaultString, char **out)
@@ -571,11 +571,9 @@ qbool G_CallSpawn(gedict_t *ent)
 char* G_NewString(const char *string)
 {
 	char *newb, *new_p;
-	int i, l;
+	size_t i, l = strlen(string) + 1;
 
-	l = strlen(string) + 1;
-
-	newb = G_Alloc(l);
+	newb = G_Alloc((int)l);
 
 	new_p = newb;
 
@@ -736,11 +734,10 @@ void G_SpawnGEntityFromSpawnVars(void)
  */
 char* G_AddSpawnVarToken(const char *string)
 {
-	int l;
+	size_t l = strlen(string);
 	char *dest;
 
-	l = strlen(string);
-	if ((numSpawnVarChars + l + 1) > MAX_SPAWN_VARS_CHARS)
+	if (l >= sizeof(spawnVarChars) - numSpawnVarChars)
 	{
 		G_Error("G_AddSpawnVarToken: MAX_SPAWN_CHARS");
 	}

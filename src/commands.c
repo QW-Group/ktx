@@ -3559,7 +3559,7 @@ void PlayerStats(void)
 {
 	gedict_t *p, *p2;
 	char *tmp, *stats;
-	int i, pL = 0, tL = 0;
+	size_t i, pL = 0, tL = 0;
 
 	if (isRA())
 	{

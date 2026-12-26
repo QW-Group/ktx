@@ -384,13 +384,12 @@ char* Q_strupr(char *s1)
 // never goes past bounds or leaves without a terminating 0
 void Q_strcat(char *dest, int size, const char *src)
 {
-	int l1;
+	size_t len = strlen(dest);
 
-	l1 = strlen(dest);
-	if (l1 >= size)
+	if (size <= 0 || len >= (size_t)size)
 	{
 		G_Error("Q_strcat: already overflowed");
 	}
 
-	Q_strncpyz(dest + l1, src, size - l1);
+	Q_strncpyz(dest + len, src, size - (int)len);
 }

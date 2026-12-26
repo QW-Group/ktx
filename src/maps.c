@@ -58,7 +58,7 @@ static char ml_buf[MAX_MAPS * 32] =
 // NOTE: we did not check is this map alredy in list or not...
 static void Map_AddMapToList(char *name)
 {
-	int l;
+	size_t l;
 
 	if (strnull(name))
 	{
@@ -71,7 +71,7 @@ static void Map_AddMapToList(char *name)
 	}
 
 	l = strlen(name) + 1;  // + nul
-	mapslist[maps_cnt] = G_Alloc(l);		// alloc mem
+	mapslist[maps_cnt] = G_Alloc((int)l);		// alloc mem
 	strlcpy(mapslist[maps_cnt], name, l);	// copy
 
 	maps_cnt++;
@@ -83,7 +83,8 @@ static void Map_AddMapToList(char *name)
 void GetCustomEntityMapsForDirectory(char *directory)
 {
 	char *s, name[32], *sep;
-	int i, cnt, l, m;
+	int i, cnt, m;
+	const size_t extension = FTE_sv ? sizeof(".ent") - 1 : 0;
 
 	ml_buf[0] = 0;
 
@@ -93,19 +94,14 @@ void GetCustomEntityMapsForDirectory(char *directory)
 
 	for (i = 0, s = ml_buf; i < cnt && s < ml_buf + sizeof(ml_buf); ++i)
 	{
-		l = strlen(s);
+		size_t len = strlen(s);
 
-		if (FTE_sv)
-		{
-			l -= 4; // skip extension
-		}
-
-		if (l <= 0)
+		if (len <= extension)
 		{
 			break;
 		}
 
-		l++; // + nul
+		len -= extension;
 
 		sep = strchr(s, K_ENTITYFILE_SEPARATOR);
 		if (sep)
@@ -114,7 +110,7 @@ void GetCustomEntityMapsForDirectory(char *directory)
 			int mapNameLength;
 
 			// copy
-			strlcpy(name, s, min(sizeof(name), l));
+			strlcpy(name, s, len < sizeof(name) ? len + 1 : sizeof(name));
 
 			// The server could have mapName#entName.ent in more than one directory, so check here for duplicates
 			mapNameLength = sep - s;
@@ -178,7 +174,8 @@ void AddFixedMaps(void)
 void GetMapList(void)
 {
 	char *s, name[32];
-	int i, cnt, l;
+	int i, cnt;
+	const size_t extension = FTE_sv ? sizeof(".bsp") - 1 : 0;
 
 	ml_buf[0] = 0;
 
@@ -201,22 +198,16 @@ void GetMapList(void)
 
 	for (i = 0, s = ml_buf; i < cnt && s < ml_buf + sizeof(ml_buf); i++)
 	{
-		l = strlen(s);
+		size_t len = strlen(s);
 
-		if (FTE_sv)
-		{
-			l -= 4; // skip extension
-		}
-
-		if (l <= 0)
+		if (len <= extension)
 		{
 			break;
 		}
 
-		l++; // + nul
+		len -= extension;
 
-		// because of FTE we can't use 's' as is, we need skip extension with this weird strlcpy()
-		strlcpy(name, s, min(sizeof(name), l));	// copy
+		strlcpy(name, s, len < sizeof(name) ? len + 1 : sizeof(name));	// copy
 		Map_AddMapToList(name);
 
 		// find next map name
