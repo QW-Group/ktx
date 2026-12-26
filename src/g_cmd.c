@@ -287,6 +287,7 @@ static qbool isSupport_ColoredText(gedict_t *p)
 qbool ClientSay(qbool isTeamSay)
 {
 	int j, l, mmode, flags;
+	size_t length;
 	char text[1024] =
 		{ 0 }, textuncolored[1024] =
 		{ 0 }, text2[1024] =
@@ -306,9 +307,9 @@ qbool ClientSay(qbool isTeamSay)
 	}
 
 	trap_CmdArgs(str = text, sizeof(text));
-	if ((str[0] == '"') && (j = strlen(str)) > 2)
+	if ((str[0] == '"') && (length = strlen(str)) > 2)
 	{
-		str[j - 1] = 0;
+		str[length - 1] = 0;
 		str++;
 		trap_CmdArgv(0, arg_2, sizeof(arg_2));
 		strlcat(text2, arg_2, sizeof(text2));

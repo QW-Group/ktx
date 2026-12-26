@@ -1600,8 +1600,8 @@ void LocationInitialise(void)
 				{
 					if (!strncmp(stub, locmacros[j].name, strlen(locmacros[j].name)))
 					{
-						int old_length = 10 + strlen(locmacros[j].name);
-						int new_length = strlen(locmacros[j].value);
+						size_t old_length = 10 + strlen(locmacros[j].name);
+						size_t new_length = strlen(locmacros[j].value);
 
 						if (new_length < old_length)
 						{
@@ -1686,7 +1686,8 @@ qbool TeamplayMessageByName(gedict_t *client, const char *message)
 
 void TeamplayMessage(void)
 {
-	int i, max_len = 0;
+	int i;
+	size_t max_len = 0;
 	char dots[64];
 
 	if (trap_CmdArgc() == 2)
@@ -1704,7 +1705,11 @@ void TeamplayMessage(void)
 	// Print usage
 	for (i = 0; i < (sizeof(messages) / sizeof(messages[0])); ++i)
 	{
-		max_len = max(max_len, strlen(messages[i].cmdname));
+		size_t len = strlen(messages[i].cmdname);
+		if (len > max_len)
+		{
+			max_len = len;
+		}
 	}
 
 	max_len += 2;

@@ -21,7 +21,7 @@
 #include "g_local.h"
 #include "stats.h"
 
-int max_cmd_len = 0;
+static size_t max_cmd_len;
 
 qbool is_rules_change_allowed(void);
 void SendMessage(char *name);
@@ -1430,14 +1430,17 @@ void Init_cmds(void)
 
 	for (; i < cmds_cnt; i++)
 	{
+		size_t len;
+
 		if (strnull(cmds[i].name) || !(cmds[i].f))
 		{
 			G_Error("Init_cmds: null");
 		}
 
-		if ((int)strlen(cmds[i].name) > max_cmd_len)
+		len = strlen(cmds[i].name);
+		if (len > max_cmd_len)
 		{
-			max_cmd_len = strlen(cmds[i].name);
+			max_cmd_len = len;
 		}
 
 		if (cmds[i].cf_flags & CF_PLR_ADMIN)
@@ -3559,7 +3562,7 @@ void PlayerStats(void)
 {
 	gedict_t *p, *p2;
 	char *tmp, *stats;
-	int i, pL = 0, tL = 0;
+	size_t i, pL = 0, tL = 0;
 
 	if (isRA())
 	{
@@ -4110,13 +4113,14 @@ ok:
 	}
 
 	ln = iKey(self, "ln");
-	ln = (iKey(self, "ktpl") ? abs(ln + 2) : ln); // NOTE: ktpro does't allow negative "ln", muhaha
-
-	if ((i = ln) > 0)
+	if (iKey(self, "ktpl") && ln <= INT_MAX - 2)
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		ln = abs(ln + 2); // KTPro only allows leading newlines.
+	}
+
+	if (ln > 0)
+	{
+		AppendPadding(buf, sizeof(buf), '\n', ln);
 	}
 
 	if (match_in_progress != 2)	// simple shownick in prewar
@@ -4132,13 +4136,9 @@ ok:
 				sizeof(buf));
 	}
 
-	if ((i = ln) < 0)
+	if (ln < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', ln);
 	}
 
 	G_centerprint(self, "%s", buf);

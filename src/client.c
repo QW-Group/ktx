@@ -3526,9 +3526,9 @@ void BackFromLag(void)
 
 void wp_wrap_cat(char *s, char *buf, int size)
 {
-	const int max_line = 40; // 320 / 8 = 40
+	const size_t max_line = 40; // 320 / 8 = 40
 	char *n_pos = strrchr(buf, '\n');
-	int s_len = strlen(s), b_len = strlen(n_pos ? n_pos : buf);
+	size_t s_len = strlen(s), b_len = strlen(n_pos ? n_pos : buf);
 
 	strlcat(buf, (s_len + b_len > max_line) ? "\n" : " ", size);
 	strlcat(buf, s, size);
@@ -3540,7 +3540,7 @@ void Print_Wp_Stats(void)
 		{ 0 };
 
 	qbool ktpl = (iKey(self, "ktpl") ? true : false);
-	int i, lw = iKey(self, "lw") + (ktpl ? 12 : 0), lw_x = iKey(self, "lw_x");
+	int lw = iKey(self, "lw"), lw_x = iKey(self, "lw_x");
 	int _wps = S_ALL & iKey(self, "wps");
 	int wps = (_wps ? _wps : S_DEF); // if wps is not set - show S_DEF weapons
 
@@ -3572,11 +3572,14 @@ void Print_Wp_Stats(void)
 					max(0.001, 100.0 * e->ps.wpn[wpLG].lastfragdisplayhits / max(1, e->ps.wpn[wpLG].lastfragdisplayattacks)) : 0;
 
 
-	if ((i = lw) > 0)
+	if (ktpl && lw <= INT_MAX - 12)
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		lw += 12;
+	}
+
+	if (lw > 0)
+	{
+		AppendPadding(buf, sizeof(buf), '\n', lw);
 	}
 
 	if ((e == world) || (e->ct != ctPlayer))
@@ -3595,12 +3598,9 @@ void Print_Wp_Stats(void)
 		return; // sanity
 	}
 
-	if ((i = lw_x) > 0)
+	if (lw_x > 0)
 	{
-		int offset = strlen(buf);
-		i = bound(0, i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)' ', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), ' ', lw_x);
 	}
 
 	if (ktpl)
@@ -3698,22 +3698,14 @@ void Print_Wp_Stats(void)
 		}
 	}
 
-	if ((i = lw_x) < 0)
+	if (lw_x < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)' ', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), ' ', lw_x);
 	}
 
-	if ((i = lw) < 0)
+	if (lw < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', lw);
 	}
 
 	if (strnull(buf))
@@ -3734,19 +3726,22 @@ void Print_Scores(void)
 	char buf[1024] =
 		{ 0 }, *last_va;
 
-	int i, minutes = 0, seconds = 0, ts = 0, es = 0, ls = iKey(self, "ls")
-			+ (iKey(self, "ktpl") ? 12 : 0);
+	size_t width, length;
+	int minutes = 0, seconds = 0, ts = 0, es = 0, ls = iKey(self, "ls");
 
 	qbool sc_ok = false;
 	gedict_t *p, *ed1, *ed2;
 	gedict_t *g = self->ct == ctSpec ? PROG_TO_EDICT(self->s.v.goalentity) : NULL;
 	gedict_t *e = self->ct == ctPlayer ? self : (g ? g : world); // stats of whom we want to show
 
-	if ((i = ls) > 0)
+	if (iKey(self, "ktpl") && ls <= INT_MAX - 12)
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		ls += 12;
+	}
+
+	if (ls > 0)
+	{
+		AppendPadding(buf, sizeof(buf), '\n', ls);
 	}
 
 	if ((e == world) || (e->ct != ctPlayer))
@@ -3921,24 +3916,17 @@ void Print_Scores(void)
 		}
 	}
 
-	// add spaces, so line in most cases is don't move from side to side during frags changes
-	if ((i = (isCTF() ? sizeof("  [-zzzzz]") - 1 : sizeof("  t:xxxxx  e:yyyyy  [-zzzzz]") - 1)
-			- strlen(last_va)) > 0)
+	// Keep the score display steady as frag counts change.
+	width = isCTF() ? sizeof("  [-zzzzz]") - 1 : sizeof("  t:xxxxx  e:yyyyy  [-zzzzz]") - 1;
+	length = strlen(last_va);
+	if (length < width)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)' ', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), ' ', (int)(width - length));
 	}
 
-	if ((i = ls) < 0)
+	if (ls < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', ls);
 	}
 
 	if (strnull(buf))

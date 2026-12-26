@@ -2835,14 +2835,61 @@ void visible_to(gedict_t *viewer, gedict_t *first, int len, byte *visible)
 	trap_VisibleTo(NUM_FOR_EDICT(viewer), NUM_FOR_EDICT(first), len, visible);
 }
 
-// Work around for the fact that QVM dos not support ".*s" in printf() family functions.
-// It retuns dots array filled with dots, amount of dots depends of how long cmd name and longest cmd name.
-char* make_dots(char *dots, size_t dots_len, int cmd_max_len, char *cmd)
+// Callers use the sign to choose leading or trailing padding.
+void AppendPadding(char *buf, int size, char ch, int amount)
 {
-	int len = cmd_max_len - strlen(cmd);
-	len = bound(0, len, dots_len - 1);
-	memset((void*) dots, (int)'.', len);
-	dots[len] = 0;
+	size_t offset;
+	int room;
+
+	if (size <= 0 || !amount)
+	{
+		return;
+	}
+
+	offset = strlen(buf);
+	if (offset >= (size_t)size)
+	{
+		return;
+	}
+
+	// Clamp before negating so INT_MIN is safe.
+	room = size - (int)offset - 1;
+	if (amount < -room || amount > room)
+	{
+		amount = room;
+	}
+	else if (amount < 0)
+	{
+		amount = -amount;
+	}
+
+	memset(buf + offset, ch, amount);
+	buf[offset + amount] = 0;
+}
+
+// QVM printf does not support dynamic string precision.
+char* make_dots(char *dots, size_t dots_len, size_t cmd_max_len, const char *cmd)
+{
+	size_t len = strlen(cmd);
+	size_t count = 0;
+
+	if (!dots_len)
+	{
+		return dots;
+	}
+
+	if (len < cmd_max_len)
+	{
+		count = cmd_max_len - len;
+		if (count >= dots_len)
+		{
+			count = dots_len - 1;
+		}
+	}
+
+	memset(dots, '.', count);
+	dots[count] = 0;
+
 	return dots;
 }
 
