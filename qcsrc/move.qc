@@ -842,7 +842,7 @@ void Move_ReplayAlone(void)
 		Move_Step(f);
 	}
 
-	if (getinputstate(clientcommandframe))
+	if (clientcommandframe > base_frame && getinputstate(clientcommandframe))
 	{
 		Move_NewestBegin();
 		Move_Step(clientcommandframe);

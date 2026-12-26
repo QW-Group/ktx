@@ -189,13 +189,20 @@ static void GrenadeAlert(void)
 {
 	self->s.v.nextthink = g_globalvars.time + 0.05;
 	self->think = (func_t) GrenadeAlert;
-	if (self->fb.frogbot_nextthink <= g_globalvars.time)
+	if (self->fb.frogbot_nextthink <= self->s.v.nextthink)
 	{
+		// its fuse, when it would have run out without us
 		self->think = (func_t) GrenadeExplode;
-		self->s.v.nextthink = g_globalvars.time;
+		self->s.v.nextthink = self->fb.frogbot_nextthink;
 	}
 
 	ExplodeAlert(self->s.v.origin, self->s.v.nextthink);
+}
+
+// When the fuse of a grenade we keep an eye on runs out, or 0 if we do not.
+float BotsGrenadeFuse(gedict_t *grenade)
+{
+	return (grenade->think == (func_t) GrenadeAlert) ? grenade->fb.frogbot_nextthink : 0;
 }
 
 static void Missile_Remove(void)

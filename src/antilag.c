@@ -92,31 +92,17 @@ float antilag_current_ping_msec(gedict_t *e)
 	return atof(ezinfokey(e, "ping"));
 }
 
-static void antilag_mark_projectile_runtime(gedict_t *e)
-{
-	if (HAVEEXTENSION(G_SKIPENTITYPHYSICS))
-	{
-		trap_SkipEntityPhysics(NUM_FOR_EDICT(e));
-	}
-}
-
 /*
  * How long the first push of a new projectile lasts.
  *
  * The engine gives a new missile 0.05 s of flight, and the catch-up does that
- * itself. With SkipEntityPhysics the engine then leaves the projectile alone
- * for the rest of the frame. Without it, this frame's physics pass still moves
- * the projectile, by the time since the last pass, so that much of the push is
- * left for the engine to do.
+ * itself. The next physics pass, in this frame or a later one, moves the
+ * projectile by all the time since the last pass, also by what was before the
+ * shot, so that much of the push is left for the engine to do.
  */
 static float antilag_newmis_time(void)
 {
 	float pending, maxtic;
-
-	if (HAVEEXTENSION(G_SKIPENTITYPHYSICS))
-	{
-		return ANTILAG_NEWMIS_TIME;
-	}
 
 	pending = max(0, g_globalvars.time - antilag_physics_time);
 
@@ -867,10 +853,18 @@ int antilag_projectile_cap_ms(void)
 	return IsAntilag1() ? (int) bound(0, cvar("k_antilag_projectile_cap_ms"), 255) : 0;
 }
 
-static float antilag_projectile_catchup_time(gedict_t *owner, int cap_ms)
+/*
+ * How far a player's projectiles are caught up, in ms, for a ping. The client
+ * draws its own by what it was last told, a round trip ago, and the ping of one
+ * command differs from the next one's by up to the time a command is for. So
+ * stay with what it was told until the ping has changed by more than that.
+ */
+int antilag_projectile_catchup_ms(gedict_t *owner, float ping_ms)
 {
-	float ping_ms = antilag_current_ping_msec(owner);
+	int cap_ms = antilag_projectile_cap_ms();
 	float threshold_ms = max(0, cvar("k_antilag_projectile_threshold_ms"));
+	float steady_ms = g_globalvars.frametime * 1000 + 2;
+	float ms;
 
 	/*
 	 * Do not subtract ANTILAG_MAX_PREDICTION here. That mvdsv-derived offset is
@@ -879,7 +873,9 @@ static float antilag_projectile_catchup_time(gedict_t *owner, int cap_ms)
 	 * from the same native newmis phase, so the authoritative projectile must be
 	 * advanced by the full input-to-server time up to the projectile horizon.
 	 */
-	return ping_ms <= threshold_ms ? 0 : min(ping_ms, cap_ms) / 1000;
+	ms = ping_ms <= threshold_ms ? 0 : min(ping_ms, cap_ms);
+
+	return cap_ms && (fabs(ms - owner->client_ping) <= steady_ms) ? owner->client_ping : ms;
 }
 
 void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
@@ -895,7 +891,7 @@ void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
 		return;
 	}
 
-	ms = antilag_projectile_catchup_time(owner, cap_ms);
+	ms = owner->client_ping / 1000;
 
 	// log hold stats, because we use nohold antilag moving
 
@@ -928,7 +924,6 @@ void antilag_lagmove_all_proj(gedict_t *owner, gedict_t *e)
 	}
 
 	oself = self;
-	antilag_mark_projectile_runtime(e);
 
 	step_time = min(cvar("sv_mintic"), ms);
 	if (step_time * VectorLength(e->s.v.velocity) > ANTILAG_PROJ_STEP)
@@ -1015,7 +1010,7 @@ void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e)
 		return;
 	}
 
-	ms = antilag_projectile_catchup_time(owner, cap_ms);
+	ms = owner->client_ping / 1000;
 
 	// log hold stats, because we use nohold antilag moving
 	for (list = antilag_list_players; list != NULL; list = list->next)
@@ -1047,7 +1042,6 @@ void antilag_lagmove_all_proj_bounce(gedict_t *owner, gedict_t *e)
 	}
 
 	oself = self;
-	antilag_mark_projectile_runtime(e);
 	self = e;
 
 	step_time = min(cvar("sv_mintic"), ms);

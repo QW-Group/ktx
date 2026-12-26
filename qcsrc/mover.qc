@@ -33,7 +33,7 @@
 static float	mover_any;		// the server has handed at least one over; as of Mover_Frame
 
 /*
- * The clock the movers go by.
+ * The clock the movers go by, and the projectiles.
  *
  * `time` is the server's clock as the engine has it, and the engine puts it
  * right as packets arrive: ezQuake sets it to each packet's own time and counts
@@ -77,6 +77,12 @@ static float Mover_Clock(void)
 void Mover_Init(void)
 {
 	mover_clock_have = FALSE;
+}
+
+// The server's time now, by that clock.
+float Mover_Time(void)
+{
+	return mover_clock_have ? cltime + mover_clock_ahead : time;
 }
 
 // Where a mover is at server time t.
@@ -124,7 +130,7 @@ void Mover_Parse(float isnew)
 	}
 
 	// where it is by the clock of the last frame; Mover_Frame moves it on
-	setorigin(self, Mover_OriginAt(self, mover_clock_have ? mover_now : time));
+	setorigin(self, Mover_OriginAt(self, Mover_Time()));
 }
 
 // The mover of ours that has this entity number, or world for 0 or none.

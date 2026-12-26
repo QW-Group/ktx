@@ -34,6 +34,7 @@ void ClanArenaTrackingToggleButton(void);
 // Bots support
 void BotsRocketSpawned(gedict_t *newmis);
 void BotsGrenadeSpawned(gedict_t *newmis);
+float BotsGrenadeFuse(gedict_t *grenade);
 
 void AmmoUsed(gedict_t *player)
 {
@@ -72,14 +73,27 @@ void W_FireLightning(void);
 void GrenadeExplode(void);
 
 /*
- * Whether a grenade goes off when its nextthink comes: while its think is its
- * fuse. In dmm4's grenade mode it is removed then instead, and while the bots
- * keep an eye on it the think is theirs, which comes round every 0.05 s until it
- * puts the fuse back.
+ * When a grenade's fuse runs out, or 0 for what has none. In dmm4's grenade mode
+ * it is removed then instead, and while the bots keep an eye on it the think is
+ * theirs, which comes round every 0.05 s until it puts the fuse back.
  */
-static qbool GrenadeOnFuse(gedict_t *e)
+static float GrenadeFuse(gedict_t *e)
 {
-	return streq(e->classname, "grenade") && (e->think == (func_t) GrenadeExplode);
+	if (strneq(e->classname, "grenade"))
+	{
+		return 0;
+	}
+
+	if (e->think == (func_t) GrenadeExplode)
+	{
+		return e->s.v.nextthink;
+	}
+
+#ifdef BOT_SUPPORT
+	return BotsGrenadeFuse(e);
+#else
+	return 0;
+#endif
 }
 
 qbool SendEntity_Projectile(int sendflags)
@@ -113,7 +127,7 @@ qbool SendEntity_Projectile(int sendflags)
 	 * out. That goes with the owner, which a first send carries.
 	 */
 	else if ((sendflags & PROJECTILE_OWNER) && (owner == other) && IsAntilag1()
-			&& (streq(self->classname, "rocket") || GrenadeOnFuse(self)) && self->fire_clock)
+			&& (streq(self->classname, "rocket") || GrenadeFuse(self)) && self->fire_clock)
 	{
 		sendflags |= PROJECTILE_CLOCKS;
 	}
@@ -145,7 +159,8 @@ qbool SendEntity_Projectile(int sendflags)
 			WriteCoord(MSG_CSQC, self->s.v.velocity[2]);
 		}
 
-		WriteFloat(MSG_CSQC, g_globalvars.time);
+		// the time that is the place of, not that of sending; see SendEntity_Mover()
+		WriteFloat(MSG_CSQC, mover_frame_time);
 	}
 
 	if (sendflags & PROJECTILE_MODEL)
@@ -177,7 +192,7 @@ qbool SendEntity_Projectile(int sendflags)
 	{
 		WriteFloat(MSG_CSQC, self->fire_clock);
 		// the server time it explodes at; a rocket explodes where it hits
-		WriteFloat(MSG_CSQC, GrenadeOnFuse(self) ? self->s.v.nextthink : 0);
+		WriteFloat(MSG_CSQC, GrenadeFuse(self));
 	}
 
 	return true;
