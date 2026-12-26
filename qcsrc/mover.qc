@@ -29,7 +29,9 @@
 .vector	mover_to;		// where it is at mover_t1, and after
 .float	mover_t0;		// server times
 .float	mover_t1;
+.float	mover_held;		// how long the player has held it up in this replay
 
+static float	mover_replay_time;	// the server time the replay has them at
 static float	mover_any;		// the server has handed at least one over; as of Mover_Frame
 
 /*
@@ -111,8 +113,8 @@ void Mover_Parse(float isnew)
 
 	if (sendflags & MOVER_MOVE)
 	{
-		self.mover_from = Read_Coords();
-		self.mover_to = Read_Coords();
+		self.mover_from = Read_Floats();
+		self.mover_to = Read_Floats();
 		self.mover_t0 = readfloat();
 		self.mover_t1 = readfloat();
 
@@ -155,10 +157,9 @@ static entity Mover_Numbered(float num)
  * them fast, or a little above one that sinks, where it has them fall; and a
  * rider would trail a train by a packet's worth of its way, more or less with
  * each packet. So they are brought on by as far as it has gone since, sideways
- * as well as up or down, and then set down on it, closer than the eighths of a
- * unit the server's coords come in. The replay moves them over the commands
- * the server has not run with it there, as the engine would with one the
- * server sent.
+ * as well as up or down, and then set down on it. The replay moves them over
+ * the commands the server has not run with it there, as the engine would with
+ * one the server sent.
  *
  * Where that would carry them into something, the server leaves them behind,
  * and they start where it had them. They are set down only onto one of ours
@@ -216,8 +217,7 @@ vector Mover_Seat(vector org, float ride, vector rode, entity pass)
 	if (trace_fraction == 1 || !trace_ent.is_mover)
 	{
 		// Stopped above where they were carried to, on a step or a ledge in the
-		// way. A unit above is still level: org comes in eighths, and a trace
-		// stops 1/32 short.
+		// way. A unit above is still level: a trace stops 1/32 short.
 		if (trace_endpos_z > at_z + 1)
 			return org;
 
@@ -287,4 +287,118 @@ void Mover_Frame(void)
 		setorigin(e, Mover_OriginAt(e, mover_now));
 		mover_any = TRUE;
 	}
+}
+
+/*
+ * The replay's commands run on the server one after another as they reach it,
+ * and the movers go on meanwhile. For a player who is on none of them each is
+ * put where it is as the command runs, or one that is on its way off would
+ * still be in the way of commands the server runs once it has gone.
+ *
+ * One that comes to where the player is takes them along by as far as it went,
+ * and so does one they have come to stand on. Where there is no room for them
+ * it is held up: it stays where it was, and goes on from there with the next
+ * command. Put on its way all the same it would end up around the player, and
+ * the physics would lift them out of it a step with every command. See SV_Push
+ * in the server.
+ */
+void Mover_ReplayTo(float t, entity e)
+{
+	entity m, ride = Mover_Ridden(e, 0);
+	vector to, went, from, was;
+	float step = t - mover_replay_time;
+
+	mover_replay_time = t;
+
+	for (m = world; (m = findfloat(m, is_mover, TRUE)); )
+	{
+		to = Mover_OriginAt(m, t - m.mover_held);
+
+		if (to == m.origin)
+			continue;
+
+		was = m.origin;
+		went = to - was;
+		from = e.origin;
+		setorigin(m, to);
+
+		if (m != ride)
+		{
+			if (from_x + 16 <= to_x + m.mins_x || from_x - 16 >= to_x + m.maxs_x
+				|| from_y + 16 <= to_y + m.mins_y || from_y - 16 >= to_y + m.maxs_y
+				|| from_z + 32 <= to_z + m.mins_z || from_z - 24 >= to_z + m.maxs_z)
+			{
+				continue;
+			}
+
+			tracebox(from, e.mins, e.maxs, from, MOVE_NOMONSTERS, e);
+
+			if (!trace_startsolid)
+				continue;
+		}
+
+		tracebox(from + went, e.mins, e.maxs, from + went, MOVE_NOMONSTERS, e);
+
+		if (!trace_startsolid)
+		{
+			setorigin(e, from + went);
+			continue;
+		}
+
+		// left behind by the one they stand on, if that is clear of them
+		tracebox(from, e.mins, e.maxs, from, MOVE_NOMONSTERS, e);
+
+		if (trace_startsolid)
+		{
+			setorigin(m, was);
+			m.mover_held += step;
+		}
+	}
+}
+
+// The movers are put where they are at server time t, taking nobody along.
+void Mover_PutAt(float t)
+{
+	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
+	{
+		m.mover_held = 0;
+		setorigin(m, Mover_OriginAt(m, t));
+	}
+
+	mover_replay_time = t;
+}
+
+/*
+ * The server never leaves the player inside a mover, so one that has them
+ * inside it as the replay starts is not as far on as it is taken to be: the
+ * packet's time is later than that of the frame the movers were last moved in,
+ * or something held the mover up in that frame, which the server only tells of
+ * in the next. It is taken back along its way until they are clear of it, and
+ * goes on from there. Left inside, the physics would hold them fast or lift
+ * them out a step with every command.
+ */
+const float MOVER_BACK_MAX	= 0.04;		// further back than this it is something else
+const float MOVER_BACK_STEP	= 0.001;
+
+void Mover_ReplayClear(entity e)
+{
+	entity m;
+
+	for (float back = MOVER_BACK_STEP; back <= MOVER_BACK_MAX; back += MOVER_BACK_STEP)
+	{
+		tracebox(e.origin, e.mins, e.maxs, e.origin, MOVE_NOMONSTERS, e);
+		m = trace_ent;
+
+		if (!trace_startsolid || !m.is_mover)
+			return;
+
+		m.mover_held += MOVER_BACK_STEP;
+		setorigin(m, Mover_OriginAt(m, mover_replay_time - m.mover_held));
+	}
+}
+
+// And back where they are on this frame.
+void Mover_ReplayEnd(void)
+{
+	Mover_PutAt(mover_now);
 }
