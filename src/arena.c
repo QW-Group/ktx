@@ -476,7 +476,7 @@ qbool readytostart(void)
 
 void PrintStats(gedict_t *who)
 {
-	int i, owner = EDICT_TO_PROG(who);
+	int lra, owner = EDICT_TO_PROG(who);
 	char buf[1024] =
 		{ 0 };
 	gedict_t *winner = getWinner(), *loser = getLoser(), *motd;
@@ -494,11 +494,10 @@ void PrintStats(gedict_t *who)
 		}
 	}
 
-	if ((i = iKey(who, "lra")) > 0)
+	lra = iKey(who, "lra");
+	if (lra > 0)
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', lra);
 	}
 
 	strlcat(buf,
@@ -507,13 +506,9 @@ void PrintStats(gedict_t *who)
 				(int)loser->s.v.armorvalue, (int)loser->s.v.health),
 			sizeof(buf));
 
-	if ((i = iKey(who, "lra")) < 0)
+	if (lra < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', lra);
 	}
 
 	if (!motd && match_in_progress != 1)

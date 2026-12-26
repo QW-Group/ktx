@@ -462,6 +462,7 @@ void visible_to(gedict_t *viewer, gedict_t *first, int len, byte *visible);
 
 qbool socd_movement_assisted(gedict_t *p);
 
+void AppendPadding(char *buf, int size, char ch, int amount);
 char* make_dots(char *dots, size_t dots_len, size_t cmd_max_len, const char *cmd);
 
 //
