@@ -713,6 +713,7 @@ void GrappleThrow(void)
 	self->hook_out = true;
 	VectorCopy(newmis->s.v.origin, newmis->pos2);
 	self->hook_throw_time = self->client_time;
+	self->hook_thrown = true;
 
 	/*
 	 * With sv_antilag 1 a csqc client is sent the hook as it is sent other

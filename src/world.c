@@ -1368,6 +1368,7 @@ void FixRace(void)
  */
 static int antilag_mode;	// what this map runs with
 static int antilag_seen;	// sv_antilag as it was last looked at
+static qbool mod_runs_commands;	// see ModRunsCommands()
 
 // Called as a map loads, before anything in it spawns.
 void SettleAntilag(void)
@@ -1381,12 +1382,26 @@ void SettleAntilag(void)
 		antilag_mode = 2;
 	}
 #endif
+
+	// Only for this mode, and only where the mod can also make the move itself.
+	mod_runs_commands = (antilag_mode == 1) && HAVEEXTENSION(G_ENABLERUNCLIENTCOMMAND)
+			&& HAVEEXTENSION(G_RUNSTANDARDPLAYERPHYSICS);
+	if (mod_runs_commands)
+	{
+		trap_EnableRunClientCommand(true);
+	}
 }
 
 // Whether this map runs with KTX's own antilag.
 qbool IsAntilag1(void)
 {
 	return antilag_mode == 1;
+}
+
+// Whether this map's players are run command by command, in PlayerRunCommand().
+qbool ModRunsCommands(void)
+{
+	return mod_runs_commands;
 }
 
 static void FixAntilag(void)

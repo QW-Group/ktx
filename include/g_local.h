@@ -564,6 +564,7 @@ void CopyToBodyQue(gedict_t *ent);
 void ClearBodyQue(void);
 void SettleAntilag(void);
 qbool IsAntilag1(void);
+qbool ModRunsCommands(void);
 
 // client.c
 extern vec3_t VEC_ORIGIN;
@@ -592,6 +593,7 @@ void SendMatchStartTime(void);
 void PutClientInServer(void);
 void ClientDisconnect(void);
 void PlayerPreThink(void);
+void PlayerRunCommand(qbool repeat);
 void BothPostThink(void); // <- called for player and spec
 void PlayerPostThink(void);
 qbool PlayerCanPause(gedict_t *p);

@@ -1236,7 +1236,7 @@ static qbool OwnSplashOnClock(gedict_t *owner)
 
 /*
  * Lands the owner's splash once their weapon clock has reached due: now if it
- * already has, or else from PlayerPreThink(), before the first command that
+ * already has, or else from PlayerBeforeMove(), before the first command that
  * finds it there moves them. Until then it can be found with NextOwnSplash().
  * Its own think lands it anyway a little after it is due by the server's clock,
  * so that a player whose commands stop coming cannot hold it off.

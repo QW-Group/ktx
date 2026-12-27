@@ -133,6 +133,7 @@ intptr_t VISIBILITY_VISIBLE vmMain(
 				int arg5, int arg6,	int arg7, int arg8, int arg9, int arg10, int arg11)
 {
 	int api_ver;
+	qbool repeat;
 
 	switch (command)
 	{
@@ -320,6 +321,30 @@ intptr_t VISIBILITY_VISIBLE vmMain(
 			{
 				PlayerPreThink();
 			}
+
+			return 1;
+
+		case GAME_CLIENT_RUNCOMMAND:
+			ClearGlobals();
+			self = PROG_TO_EDICT(g_globalvars.self);
+			// a command run again for a lost one keeps its number; a bot's is always 0
+			repeat = arg1 && (arg1 == self->client_sequence);
+			self->client_sequence = arg1;
+
+			// nobody else moves them, so a client the other calls ignore still gets the move
+			if (arg0 || !self->k_accepted)
+			{
+				trap_runstandardplayerphysics(NUM_FOR_EDICT(self));
+
+				return 1;
+			}
+
+			if (self->wreg_attack) // client simulate +attack via "cmd wreg" feature
+			{
+				self->s.v.button0 = true;
+			}
+
+			PlayerRunCommand(repeat);
 
 			return 1;
 
