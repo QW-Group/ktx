@@ -110,10 +110,10 @@ static void Beam_Aim(void)
 
 	// 2 shows the bolt a command late, as a ping of 13 ms would
 	if (engine_is_ezquake && cvar("cl_fakeshaft") == 2
-		&& Pred_InputState(clientcommandframe - 1))
+		&& Pred_InputState(clientcommandframe - 2))
 	{
 		angles = input_angles;
-		org = Pred_OriginForFrame(clientcommandframe - 1);
+		org = Pred_OriginForFrame(clientcommandframe - 2);
 		Pred_InputState(clientcommandframe);
 	}
 

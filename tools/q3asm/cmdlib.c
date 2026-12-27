@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cmdlib.c
 
 #include "cmdlib.h"
+#include <limits.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 
@@ -59,10 +60,11 @@ void Error( const char *error, ...)
 
 char *copystring( const char *s )
 {
-	int		len;
-	char	*b;
-	len = strlen( s ) + 1;
-	b = malloc( len );
+	size_t	len = strlen( s ) + 1;
+	char	*b = malloc( len );
+
+	if ( !b )
+		Error( "Out of memory copying string" );
 	memcpy( b, s, len );
 	return b;
 }
@@ -227,15 +229,24 @@ Q_filelength
 */
 int Q_filelength (FILE *f)
 {
-	int		pos;
-	int		end;
+	long	pos;
+	long	end;
 
 	pos = ftell (f);
-	fseek (f, 0, SEEK_END);
-	end = ftell (f);
-	fseek (f, pos, SEEK_SET);
+	if (pos < 0)
+		Error ("Could not get file position");
+	if (fseek (f, 0, SEEK_END) != 0)
+		Error ("Could not seek to end of file");
 
-	return end;
+	end = ftell (f);
+	if (end < 0)
+		Error ("Could not determine file length");
+	if (fseek (f, pos, SEEK_SET) != 0)
+		Error ("Could not restore file position");
+	if (end > INT_MAX)
+		Error ("File too large");
+
+	return (int)end;
 }
 
 #ifdef MAX_PATH
@@ -309,7 +320,9 @@ int    LoadFile( const char *filename, void **bufferptr )
 
 	f = SafeOpenRead (filename);
 	length = Q_filelength (f);
-	buffer = malloc (length+1);
+	buffer = malloc ((size_t)length + 1);
+	if (!buffer)
+		Error ("Out of memory loading %s", filename);
 	((char *)buffer)[length] = 0;
 	SafeRead (f, buffer, length);
 	fclose (f);
@@ -357,9 +370,12 @@ void DefaultExtension ( char *path, const char *extension )
 
 void    StripExtension ( char *path )
 {
-	int             length;
+	size_t	length = strlen(path);
 
-	length = strlen(path)-1;
+	if ( !length )
+		return;
+
+	length--;
 	while( length > 0 && path[length] != '.' )
 	{
 		length--;

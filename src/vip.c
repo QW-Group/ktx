@@ -64,12 +64,6 @@ void VIP_ShowRights(gedict_t *cl)
 		rights = va("%s admin", rights);
 	}
 
-	if (flags & VIP_RCON)
-	{
-		flags &= ~VIP_RCON;
-		rights = va("%s rcon_adm", rights);
-	}
-
 	if (strnull(rights) || flags)
 	{
 		rights = va("%s UNKNOWN", rights);

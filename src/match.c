@@ -1451,7 +1451,7 @@ void PersonalisedCountdown(char *baseText)
 	}
 }
 
-void PrintCountdown(int seconds)
+void PrintCountdown(int countdown_seconds)
 {
 // Countdown: seconds
 //
@@ -1486,7 +1486,7 @@ void PrintCountdown(int seconds)
 	char *matchtag = redtext(ezinfokey(world, "matchtag"));
 	int k_socd = cvar("k_socd");
 
-	strlcat(text, va("%s: %2s\n\n\n", redtext("Countdown"), dig3(seconds)), sizeof(text));
+	strlcat(text, va("%s: %2s\n\n\n", redtext("Countdown"), dig3(countdown_seconds)), sizeof(text));
 
 //	if (matchtag[0]) {
 //		strlcat(text, va("matchtag %s\n\n\n", matchtag), sizeof(text));
@@ -1495,7 +1495,7 @@ void PrintCountdown(int seconds)
 //		strlcat(text, "no matchtag\n\n\n", sizeof(text));
 //	}
 
-	if (isHoonyModeDuel() && seconds <= 3)
+	if (isHoonyModeDuel() && countdown_seconds <= 3)
 	{
 		PersonalisedCountdown(text);
 

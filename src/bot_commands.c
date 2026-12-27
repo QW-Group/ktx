@@ -2373,13 +2373,17 @@ static frogbot_cmd_t editor_commands[] =
 static void PrintAvailableCommands(frogbot_cmd_t *commands, int num_commands)
 {
 	int i;
-	int max_length = 0;
+	size_t max_length = 0;
 	char dots[64];
 
 	G_sprint(self, PRINT_HIGH, "Available commands:\n");
 	for (i = 0; i < num_commands; ++i)
 	{
-		max_length = max(max_length, strlen(commands[i].name));
+		size_t len = strlen(commands[i].name);
+		if (len > max_length)
+		{
+			max_length = len;
+		}
 	}
 
 	for (i = 0; i < num_commands; ++i)

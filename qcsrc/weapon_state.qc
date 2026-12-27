@@ -815,31 +815,23 @@ static void WeaponState_Step(void)
 }
 
 // what the last replay went by; see WeaponState_ReplayStands
-static float done_frame, done_acked, done_playable, done_len, done_buttons, done_impulse;
-static vector done_angles, done_move;
+static float done_frame, done_acked, done_playable;
 
 /*
- * Whether a replay now would end where the last one did. The player's commands
- * come far less often than frames are drawn, and with no new one and no news
- * from the server there is nothing to replay. A splash about to land, a hook and
- * a mover the player stands on go by more than that, so with those it is always
- * done again.
+ * Whether the whole commands would be replayed to where the last replay left
+ * them. They come far less often than frames are drawn, and with no new one and
+ * no news from the server only the one still being put together has changed. A
+ * splash about to land, a hook and a mover the player stands on go by more than
+ * that, so with those all of it is done again.
  */
 static float WeaponState_ReplayStands(void)
 {
 	float same;
 
-	Pred_InputState(clientcommandframe);
-
 	same = (!replay_news
 	        && done_frame == clientcommandframe
 	        && done_acked == servercommandframe
 	        && done_playable == player_playable
-	        && done_len == input_timelength
-	        && done_buttons == input_buttons
-	        && done_impulse == input_impulse
-	        && done_angles == input_angles
-	        && done_move == input_movevalues
 	        && !Knock_Pending()
 	        && !Move_Riding()
 	        && !WeaponState_HookInHand());
@@ -848,11 +840,6 @@ static float WeaponState_ReplayStands(void)
 	done_frame = clientcommandframe;
 	done_acked = servercommandframe;
 	done_playable = player_playable;
-	done_len = input_timelength;
-	done_buttons = input_buttons;
-	done_impulse = input_impulse;
-	done_angles = input_angles;
-	done_move = input_movevalues;
 
 	return same;
 }
@@ -895,6 +882,9 @@ void WeaponState_Replay(void)
 
 	if (WeaponState_ReplayStands())
 	{
+		Move_Resume();
+		if (Pred_InputState(clientcommandframe))
+			Move_Step(clientcommandframe);
 		Move_ReplayEnd();
 		Hook_ReplayEnd();
 		return;
@@ -903,15 +893,13 @@ void WeaponState_Replay(void)
 	/*
 	 * Effects and the shown animation lag the newest prediction slightly, so a
 	 * shot's sound, its projectile and its animation all appear together rather
-	 * than the animation running ahead of the rest. ezQuake has built and sent
-	 * its newest command by the time it draws, so there that one is replayed
-	 * whole; FTE's is still being put together.
+	 * than the animation running ahead of the rest.
 	 *
 	 * With a ping of a command or two the server's word on a shot comes before
 	 * the lag is over, and the shot would never be shown. So the two commands
 	 * after the last one the server has run do not wait.
 	 */
-	newest = clientcommandframe - !engine_is_ezquake;
+	newest = clientcommandframe - 1;
 	threshold = bound(ws_state_frame + 1, newest - autocvar_cl_predict_buffer, newest);
 	if (newest - ws_state_frame <= 2)
 		threshold = newest;
@@ -943,11 +931,6 @@ void WeaponState_Replay(void)
 		 * explosion is shown with what the command before it has to show.
 		 */
 		Hook_SetFrame(f, f <= threshold);
-		if (f == clientcommandframe)
-		{
-			Move_NewestBegin();
-			Hook_NewestBegin();
-		}
 		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
 		// the hook goes by the clock the command ends with, unlike a splash
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
@@ -980,17 +963,15 @@ void WeaponState_Replay(void)
 
 	frame_may_sound = FALSE;
 	frame_may_projectile = FALSE;
+	Move_Keep();
 
 	/*
 	 * The frame being assembled fires nothing, but it has moved the player as
-	 * far as it has got, as the engine's own prediction has. So the player and
-	 * the hook follow it too.
+	 * far as it has got. So the player and the hook follow it too.
 	 */
-	if (clientcommandframe > max(newest, ws_state_frame) && Pred_InputState(clientcommandframe))
+	if (clientcommandframe > ws_state_frame && Pred_InputState(clientcommandframe))
 	{
 		Hook_SetFrame(clientcommandframe, FALSE);
-		Move_NewestBegin();
-		Hook_NewestBegin();
 		Knock_Apply(clientcommandframe, ws_predicted.client_time,
 		            (clientcommandframe - 1) <= threshold);
 		Hook_PreMove(WeaponState_HookInHand(),

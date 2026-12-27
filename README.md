@@ -25,7 +25,9 @@ You can find the prebuilt binaries on [this download page][ktx-builds].
 
 ## Prerequisites
 
-**[KTX][ktx]** is a server mod and won't run without a proper **Quakeworld** server set up. **[MVDSV][mvdsv]** is the recommended one, but **[FTE][fte]** might work as well (unconfirmed with current code).
+Both QVM and native builds require a QuakeWorld server with **PR2 API 18**
+or later. Upgrade the server before installing the mod. On servers that
+only support API 16 or 17, keep the previous KTX build.
 
 ## Installing
 
@@ -48,6 +50,13 @@ Assuming you have installed essential build tools and ``CMake``
 mkdir build && cmake -B build . && cmake --build build
 ```
 Build artifacts would be inside ``build/`` directory, for unix like systems it would be ``qwprogs.so``.
+
+CI treats warnings as errors for native KTX, the bundled q3asm, QVM and
+CSQC. To enable the same checks locally, configure with
+`-DKTX_WARNINGS_AS_ERRORS=ON` or set `KTX_WARNINGS_AS_ERRORS=ON` before
+the first configuration. Use `-DKTX_WARNINGS_AS_ERRORS=OFF` to turn them
+off again. CMake 4.0 and later also treat linker warnings as errors on
+supported linkers. The checks do not apply to building external compilers.
 
 You can also use ``build_cmake.sh`` script, it mostly suitable for cross compilation
 and probably useless for experienced CMake user.

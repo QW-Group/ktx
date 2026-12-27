@@ -20,6 +20,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
+#include <stddef.h>
+
 #ifdef _WIN32
 #include <stdio.h>
 #include <windows.h>
@@ -203,7 +205,7 @@ int symtablelen = SYM_HASHTABLE_SIZE;
 hashtable_t symtable;
 hashtable_t optable;
 
-byte		jbitmap[MAX_IMAGE];
+static byte	jbitmap[MAX_IMAGE];
 segment_t	segment[NUM_SEGMENTS];
 segment_t	*currentSegment;
 
@@ -252,7 +254,7 @@ int		currentArgOffset;		// byte offset in currentArgs to store next arg, reset e
 #define	MAX_LINE_LENGTH	1024
 
 char	lineBuffer[MAX_LINE_LENGTH];
-int		lineParseOffset;
+ptrdiff_t	lineParseOffset;
 char	token[MAX_LINE_LENGTH];
 
 int		instructionCount;

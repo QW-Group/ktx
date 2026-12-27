@@ -975,7 +975,7 @@ static vector Projectile_OriginNow(entity e)
 static void Projectile_TakeOver(entity server_proj, vector server_origin)
 {
 	entity best = world;
-	vector diff, dir, local_org, smooth_from, aside;
+	vector diff, dir, local_org, smooth_from = '0 0 0', aside;
 	float par, perp, dist, best_dist = 0, speed, ease;
 
 	if (server_proj.owner_num != player_localentnum)

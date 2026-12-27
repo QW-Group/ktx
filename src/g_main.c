@@ -38,6 +38,11 @@
  */
 void initialise_spawned_ent(gedict_t *ent);
 
+#ifndef Q3_VM
+_Static_assert(MAX_EDICTS - 1 <= INT_MAX / sizeof(gedict_t),
+			   "EDICT_TO_PROG offset must fit in an int");
+#endif
+
 gedict_t g_edicts[MAX_EDICTS];	//768
 gedict_t *world = g_edicts;
 gedict_t *self, *other;
@@ -139,7 +144,7 @@ intptr_t VISIBILITY_VISIBLE vmMain(
 #endif
 			if (api_ver < GAME_API_VERSION)
 			{
-				G_cprint("Mod requires API_VERSION %d or higher, server have %d\n",
+				G_cprint("KTX requires PR2 API %d or higher. Server provides %d.\n",
 							GAME_API_VERSION, api_ver);
 
 				return 0;

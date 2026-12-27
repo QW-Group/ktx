@@ -7,10 +7,10 @@ typedef union fi_s
 	int _int;
 } fi_t;
 
-static unsigned int field_ref_alpha = 0;
-static unsigned int field_ref_colormod = 0;
-static unsigned int field_ref_sendentity = 0;
-static unsigned int field_ref_pvsflags = 0;
+static intptr_t field_ref_alpha = 0;
+static intptr_t field_ref_colormod = 0;
+static intptr_t field_ref_sendentity = 0;
+static intptr_t field_ref_pvsflags = 0;
 
 void ExtFieldSetAlpha(gedict_t *ed, float alpha)
 {

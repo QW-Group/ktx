@@ -119,6 +119,7 @@ void Mover_Parse(float isnew)
 
 	if (sendflags & MOVER_MOVE)
 	{
+		// as floats, so that it is here where the server has it
 		self.mover_from = Read_Floats();
 		self.mover_to = Read_Floats();
 		self.mover_t0 = readfloat();
@@ -163,9 +164,11 @@ static entity Mover_Numbered(float num)
  * them fast, or a little above one that sinks, where it has them fall; and a
  * rider would trail a train by a packet's worth of its way, more or less with
  * each packet. So they are brought on by as far as it has gone since, sideways
- * as well as up or down, and then set down on it. The replay moves them over
- * the commands the server has not run with it there, as the engine would with
- * one the server sent.
+ * as well as up or down, and then set down on it. Where they stood and where
+ * it was both come as floats, so they are as far along it here as the server
+ * had them, and not an eighth of a unit this way or that with each packet. The
+ * replay moves them over the commands the server has not run with it there, as
+ * the engine would with one the server sent.
  *
  * Where that would carry them into something, the server leaves them behind,
  * and they start where it had them. They are set down only onto one of ours
@@ -399,6 +402,29 @@ void Mover_ReplayClear(entity e)
 			return;
 
 		m.mover_held += MOVER_BACK_STEP;
+		setorigin(m, Mover_OriginAt(m, mover_replay_time - m.mover_held));
+	}
+}
+
+static float	kept_replay_time;
+.float	kept_held;
+
+// How far the replay has the movers is kept, for one that goes on from there; see Move_Keep.
+void Mover_ReplayKeep(void)
+{
+	kept_replay_time = mover_replay_time;
+
+	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
+		m.kept_held = m.mover_held;
+}
+
+void Mover_ReplayResume(void)
+{
+	mover_replay_time = kept_replay_time;
+
+	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
+	{
+		m.mover_held = m.kept_held;
 		setorigin(m, Mover_OriginAt(m, mover_replay_time - m.mover_held));
 	}
 }

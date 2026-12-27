@@ -730,7 +730,7 @@ void FireInstaBullet(vec3_t dir, deathType_t deathtype)
 
 	VectorCopy(self->s.v.origin, tmp);	//tmp = self->s.v.origin + '0 0 16';
 	tmp[2] += 16;
-	CoilgunTrail(tmp, src, self - world, iKey(self, "railcolor"));
+	CoilgunTrail(tmp, src, NUM_FOR_EDICT(self), iKey(self, "railcolor"));
 }
 
 /*
@@ -938,6 +938,13 @@ void FireBullets(float shotcount, vec3_t dir, float spread_x, float spread_y, fl
 	}
 }
 
+void SendWeaponKick(int kick)
+{
+	g_globalvars.msg_entity = EDICT_TO_PROG(self);
+	WriteByte(MSG_MULTICAST, kick);
+	trap_multicast(0, 0, 0, MULTICAST_ONE_R);
+}
+
 /*
  ================
  W_FireShotgun
@@ -958,8 +965,7 @@ void W_FireShotgun(void)
 
 	sound(self, CHAN_WEAPON, "weapons/guncock.wav", 1, ATTN_NORM);
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	trap_makevectors(self->s.v.v_angle);
 	// make dir
@@ -995,7 +1001,7 @@ void W_FireShotgun(void)
 
 		if ((b == bullets) || (b == 1))
 		{
-			CoilgunTrail(o_src, g_globalvars.trace_endpos, self - world, color);
+			CoilgunTrail(o_src, g_globalvars.trace_endpos, NUM_FOR_EDICT(self), color);
 		}
 	}
 
@@ -1032,9 +1038,7 @@ void W_FireShotgun(void)
 		sound(self, CHAN_WEAPON, "weapons/guncock.wav", 1, ATTN_NORM);
 	}
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	if (match_in_progress == 2)
 	{
@@ -1083,9 +1087,7 @@ void W_FireSuperShotgun(void)
 
 	sound(self, CHAN_WEAPON, "weapons/shotgn2.wav", 1, ATTN_NORM);
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-
-	WriteByte( MSG_ONE, SVC_BIGKICK);
+	SendWeaponKick(SVC_BIGKICK);
 
 	if (match_in_progress == 2)
 	{
@@ -1515,8 +1517,7 @@ void W_FireRocket(void)
 
 	sound(self, CHAN_WEAPON, "weapons/sgun1.wav", 1, ATTN_NORM);
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	newmis = spawn();
 	g_globalvars.newmis = EDICT_TO_PROG(newmis);
@@ -1743,8 +1744,7 @@ void W_FireLightning(void)
 		self->t_width = g_globalvars.time + 0.6;
 	}
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	if (match_in_progress == 2)
 	{
@@ -1921,9 +1921,7 @@ void W_FireGrenade(void)
 
 	sound(self, CHAN_WEAPON, "weapons/grenade.wav", 1, ATTN_NORM);
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	newmis = spawn();
 	g_globalvars.newmis = EDICT_TO_PROG(newmis);
@@ -2223,8 +2221,7 @@ void W_FireSuperSpikes(void)
 	newmis->touch = (func_t) superspike_touch;
 	setmodel(newmis, "progs/s_spike.mdl");
 	setsize(newmis, 0, 0, 0, 0, 0, 0);
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	antilag_lagmove_all_proj(self, newmis);
 	ScheduleProjectileSendIfLive(newmis);
@@ -2289,8 +2286,7 @@ void W_FireSpikes(float ox)
 	tmp[2] += 16;
 	launch_spike(tmp, dir);
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte( MSG_ONE, SVC_SMALLKICK);
+	SendWeaponKick(SVC_SMALLKICK);
 
 	antilag_lagmove_all_proj(self, newmis);
 	ScheduleProjectileSendIfLive(newmis);

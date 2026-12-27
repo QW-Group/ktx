@@ -21,7 +21,7 @@
 #include "g_local.h"
 #include "stats.h"
 
-int max_cmd_len = 0;
+static size_t max_cmd_len;
 
 qbool is_rules_change_allowed(void);
 void SendMessage(char *name);
@@ -1430,14 +1430,17 @@ void Init_cmds(void)
 
 	for (; i < cmds_cnt; i++)
 	{
+		size_t len;
+
 		if (strnull(cmds[i].name) || !(cmds[i].f))
 		{
 			G_Error("Init_cmds: null");
 		}
 
-		if ((int)strlen(cmds[i].name) > max_cmd_len)
+		len = strlen(cmds[i].name);
+		if (len > max_cmd_len)
 		{
-			max_cmd_len = strlen(cmds[i].name);
+			max_cmd_len = len;
 		}
 
 		if (cmds[i].cf_flags & CF_PLR_ADMIN)
@@ -1902,12 +1905,12 @@ void ModStatus1(void)
 
 	if (floor(k_captains) == 1)
 	{
-		G_sprint(self, 2, "\2201\221 %s present\n", redtext("captain"));
+		G_sprint(self, 2, "\220" "1" "\221 %s present\n", redtext("captain"));
 	}
 
 	if (floor(k_coaches) == 1)
 	{
-		G_sprint(self, 2, "\2201\221 %s present\n", redtext("coach"));
+		G_sprint(self, 2, "\220" "1" "\221 %s present\n", redtext("coach"));
 	}
 
 	if (match_in_progress == 2)
@@ -3559,7 +3562,7 @@ void PlayerStats(void)
 {
 	gedict_t *p, *p2;
 	char *tmp, *stats;
-	int i, pL = 0, tL = 0;
+	size_t i, pL = 0, tL = 0;
 
 	if (isRA())
 	{
@@ -4109,14 +4112,15 @@ ok:
 		kn = bp->netname;
 	}
 
-	ln = iKey(self, "ln");
-	ln = (iKey(self, "ktpl") ? abs(ln + 2) : ln); // NOTE: ktpro does't allow negative "ln", muhaha
-
-	if ((i = ln) > 0)
+	ln = CenterPrintOffset(self, "ln");
+	if (iKey(self, "ktpl"))
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		ln = abs(ln + 2); // KTPro only allows leading newlines.
+	}
+
+	if (ln > 0)
+	{
+		AppendPadding(buf, sizeof(buf), '\n', ln);
 	}
 
 	if (match_in_progress != 2)	// simple shownick in prewar
@@ -4132,13 +4136,9 @@ ok:
 				sizeof(buf));
 	}
 
-	if ((i = ln) < 0)
+	if (ln < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', ln);
 	}
 
 	G_centerprint(self, "%s", buf);
@@ -8178,7 +8178,7 @@ void mv_playback(void)
 	gedict_t *pb_ent = self->pb_ent;
 	float scale;
 	int s, i;
-	plrfrm_t *ftmp, *fp;
+	plrfrm_t *fp;
 
 	if (!mv_is_playback())
 	{
@@ -8197,20 +8197,15 @@ void mv_playback(void)
 	self->pb_time += (g_globalvars.time - self->pb_old_time) * scale;
 	self->pb_old_time = g_globalvars.time;
 
-	fp = ftmp = &(self->plrfrms[self->pb_frame]);
-
-	for (i = self->pb_frame + 1; i < self->rec_count; i++)
+	for (i = self->pb_frame; i + 1 < self->rec_count; i++)
 	{
-		ftmp = &(self->plrfrms[i]);
-		if (ftmp->time > self->pb_time)
+		if (self->plrfrms[i + 1].time > self->pb_time)
 		{
 			break;
 		}
-
-		fp = ftmp;
 	}
 
-	i = fp - self->plrfrms;
+	fp = &self->plrfrms[i];
 
 	if ((i == self->pb_frame) || (fp->time > self->pb_time))
 	{

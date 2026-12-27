@@ -148,7 +148,7 @@ extern int timelimit, fraglimit, teamplay, deathmatch, framecount, coop, skill;
 extern int sv_extensions;
 //extern float	rj;
 
-#define	EDICT_TO_PROG(e) ((byte *)(e) - (byte *)g_edicts)
+#define	EDICT_TO_PROG(e) ((int)((byte *)(e) - (byte *)g_edicts))
 #define PROG_TO_EDICT(e) ((gedict_t *)((byte *)g_edicts + (e)))
 
 void G_Printf(const char *fmt, ...) PRINTF_FUNC(1);
@@ -463,9 +463,9 @@ void visible_to(gedict_t *viewer, gedict_t *first, int len, byte *visible);
 
 qbool socd_movement_assisted(gedict_t *p);
 
-// Work around for the fact that QVM dos not support ".*s" in printf() family functions.
-// It retuns dots array filled with dots, amount of dots depends of how long cmd name and longest cmd name.
-char* make_dots(char *dots, size_t dots_len, int cmd_max_len, char *cmd);
+int CenterPrintOffset(gedict_t *ed, char *key);
+void AppendPadding(char *buf, int size, char ch, int amount);
+char* make_dots(char *dots, size_t dots_len, size_t cmd_max_len, const char *cmd);
 
 //
 //	antilag.c
@@ -578,6 +578,7 @@ void SetChangeParms(void);
 void SetNewParms(void);
 void ClientConnect(void);
 void k_respawn(gedict_t *p, qbool body);
+void SendMatchStartTime(void);
 void PutClientInServer(void);
 void ClientDisconnect(void);
 void PlayerPreThink(void);
@@ -614,6 +615,7 @@ void W_Precache(void);
 void W_SetCurrentAmmo(void);
 void SpawnBlood(vec3_t, float);
 void SpawnMeatSpray(vec3_t org, vec3_t vel);
+void SendWeaponKick(int kick);
 void W_FireAxe(void);
 void W_FireSpikes(float ox);
 void W_FireLightning(void);
@@ -826,9 +828,8 @@ void s_lr_clear(gedict_t *dsc);
 #define	VIP_ADMIN       ( 4) // VIP with admin rights
 //		 8 - VIP with demo admin rights
 //		16 - VIP with judge rights
-#define VIP_RCON		(32) // VIP with rcon admin rights
 
-#define ALLOWED_NOSPECS_VIPS ( VIP_NOTKICKABLE | VIP_ADMIN | VIP_RCON )
+#define ALLOWED_NOSPECS_VIPS ( VIP_NOTKICKABLE | VIP_ADMIN )
 
 int VIP(gedict_t *cl);
 int VIP_IsFlags(gedict_t *cl, int flags);
@@ -852,7 +853,7 @@ typedef struct rpickupTeams_s
 	char name[5];
 	char topColor[3];
 	char bottomColor[3];
-	char stuffCmd[30];
+	char stuffCmd[32];
 } rpickupTeams_t;
 
 typedef struct suggestcolor_s

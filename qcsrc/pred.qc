@@ -178,7 +178,7 @@ void Pred_Turned(vector angles)
 	if (player_playable || !engine_is_ezquake || !cvar("cl_pext_lagteleport"))
 		return;
 
-	respawn_frame = clientcommandframe;
+	respawn_frame = clientcommandframe - 1;
 	respawn_yaw = angles_y;
 }
 

@@ -634,6 +634,15 @@ void IntermissionThink(void)
 	}
 }
 
+void SendMatchStartTime(void)
+{
+	g_globalvars.msg_entity = EDICT_TO_PROG(self);
+	WriteByte(MSG_MULTICAST, 38 /*svc_updatestatlong*/);
+	WriteByte(MSG_MULTICAST, 18 /*STAT_MATCHSTARTTIME*/);
+	WriteLong(MSG_MULTICAST, g_matchstarttime);
+	trap_multicast(0, 0, 0, MULTICAST_ONE_R);
+}
+
 /*
  ============
  SendIntermissionToClient
@@ -652,16 +661,17 @@ void SendIntermissionToClient(void)
 	g_globalvars.msg_entity = EDICT_TO_PROG(self);
 
 // play intermission music
-	WriteByte(MSG_ONE, SVC_CDTRACK);
-	WriteByte(MSG_ONE, 3);
+	WriteByte(MSG_MULTICAST, SVC_CDTRACK);
+	WriteByte(MSG_MULTICAST, 3);
 
-	WriteByte(MSG_ONE, SVC_INTERMISSION);
-	WriteCoord(MSG_ONE, intermission_spot->s.v.origin[0]);
-	WriteCoord(MSG_ONE, intermission_spot->s.v.origin[1]);
-	WriteCoord(MSG_ONE, intermission_spot->s.v.origin[2]);
-	WriteAngle(MSG_ONE, intermission_spot->mangle[0]);
-	WriteAngle(MSG_ONE, intermission_spot->mangle[1]);
-	WriteAngle(MSG_ONE, intermission_spot->mangle[2]);
+	WriteByte(MSG_MULTICAST, SVC_INTERMISSION);
+	WriteCoord(MSG_MULTICAST, intermission_spot->s.v.origin[0]);
+	WriteCoord(MSG_MULTICAST, intermission_spot->s.v.origin[1]);
+	WriteCoord(MSG_MULTICAST, intermission_spot->s.v.origin[2]);
+	WriteAngle(MSG_MULTICAST, intermission_spot->mangle[0]);
+	WriteAngle(MSG_MULTICAST, intermission_spot->mangle[1]);
+	WriteAngle(MSG_MULTICAST, intermission_spot->mangle[2]);
+	trap_multicast(0, 0, 0, MULTICAST_ONE_R_NOSPECS);
 
 	setorigin(self, PASSVEC3(intermission_spot->s.v.origin));
 }
@@ -1844,9 +1854,10 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	WriteShort(MSG_CSQC, (int)bound(0, owner->s.v.teleport_time * 1000 + 0.5, 32767));
 
 	/*
-	 * As the server has them, not rounded as coordinates are. Against the edge of
-	 * a pool an eighth of a unit is enough for the replay to take another way
-	 * round it than the server did.
+	 * Where they are goes as floats. A coord is rounded to an eighth of a unit
+	 * unless the client was given float coords, and the replay starts from
+	 * here: each state would start it from a place rounded anew, and the
+	 * player it draws would be moved by the difference with every command.
 	 */
 	for (i = 0; i < 3; i++)
 	{
@@ -1862,6 +1873,7 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	{
 		WriteShort(MSG_CSQC, NUM_FOR_EDICT(ride));
 
+		// as floats too: the player is put as far from the mover as they are here
 		for (i = 0; i < 3; i++)
 		{
 			WriteFloat(MSG_CSQC, ride->s.v.origin[i]);
@@ -2387,10 +2399,7 @@ void PutClientInServer(void)
 		W_SetCurrentAmmo(); // important shit, not only ammo
 		teleport_player(self, self->s.v.origin, self->s.v.angles, tele_flags);
 
-		g_globalvars.msg_entity = EDICT_TO_PROG(self);
-		WriteByte(MSG_ONE, 38 /*svc_updatestatlong*/);
-		WriteByte(MSG_ONE, 18 /*STAT_MATCHSTARTTIME*/);
-		WriteLong(MSG_ONE, g_matchstarttime);
+		SendMatchStartTime();
 
 #ifdef BOT_SUPPORT
 		BotClientEntersEvent(self, spot);
@@ -2761,10 +2770,7 @@ void PutClientInServer(void)
 		teleport_player(self, self->s.v.origin, self->s.v.angles, tele_flags);
 	}
 
-	g_globalvars.msg_entity = EDICT_TO_PROG(self);
-	WriteByte(MSG_ONE, 38 /*svc_updatestatlong*/);
-	WriteByte(MSG_ONE, 18 /*STAT_MATCHSTARTTIME*/);
-	WriteLong(MSG_ONE, g_matchstarttime);
+	SendMatchStartTime();
 
 	if (match_in_progress == 2)
 	{
@@ -3549,9 +3555,9 @@ void BackFromLag(void)
 
 void wp_wrap_cat(char *s, char *buf, int size)
 {
-	const int max_line = 40; // 320 / 8 = 40
+	const size_t max_line = 40; // 320 / 8 = 40
 	char *n_pos = strrchr(buf, '\n');
-	int s_len = strlen(s), b_len = strlen(n_pos ? n_pos : buf);
+	size_t s_len = strlen(s), b_len = strlen(n_pos ? n_pos : buf);
 
 	strlcat(buf, (s_len + b_len > max_line) ? "\n" : " ", size);
 	strlcat(buf, s, size);
@@ -3563,7 +3569,8 @@ void Print_Wp_Stats(void)
 		{ 0 };
 
 	qbool ktpl = (iKey(self, "ktpl") ? true : false);
-	int i, lw = iKey(self, "lw") + (ktpl ? 12 : 0), lw_x = iKey(self, "lw_x");
+	int lw = CenterPrintOffset(self, "lw") + (ktpl ? 12 : 0);
+	int lw_x = CenterPrintOffset(self, "lw_x");
 	int _wps = S_ALL & iKey(self, "wps");
 	int wps = (_wps ? _wps : S_DEF); // if wps is not set - show S_DEF weapons
 
@@ -3594,18 +3601,16 @@ void Print_Wp_Stats(void)
 			wps & S_LGLastFrag ?
 					max(0.001, 100.0 * e->ps.wpn[wpLG].lastfragdisplayhits / max(1, e->ps.wpn[wpLG].lastfragdisplayattacks)) : 0;
 
-
-	if ((i = lw) > 0)
+	if (lw > 0)
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', lw);
 	}
 
 	if ((e == world) || (e->ct != ctPlayer))
 	{
 		// spec tracking no one
-		G_centerprint(self, "%s%s", buf, redtext("Tracking no one (+wp_stats)"));
+		strlcat(buf, redtext("Tracking no one (+wp_stats)"), sizeof(buf));
+		G_centerprint(self, "%s", buf);
 
 		self->need_clearCP = 1;
 		self->wp_stats_time = g_globalvars.time + WP_STATS_UPDATE;
@@ -3618,12 +3623,9 @@ void Print_Wp_Stats(void)
 		return; // sanity
 	}
 
-	if ((i = lw_x) > 0)
+	if (lw_x > 0)
 	{
-		int offset = strlen(buf);
-		i = bound(0, i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)' ', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), ' ', lw_x);
 	}
 
 	if (ktpl)
@@ -3721,22 +3723,14 @@ void Print_Wp_Stats(void)
 		}
 	}
 
-	if ((i = lw_x) < 0)
+	if (lw_x < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)' ', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), ' ', lw_x);
 	}
 
-	if ((i = lw) < 0)
+	if (lw < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', lw);
 	}
 
 	if (strnull(buf))
@@ -3757,24 +3751,24 @@ void Print_Scores(void)
 	char buf[1024] =
 		{ 0 }, *last_va;
 
-	int i, minutes = 0, seconds = 0, ts = 0, es = 0, ls = iKey(self, "ls")
-			+ (iKey(self, "ktpl") ? 12 : 0);
+	size_t width, length;
+	int minutes = 0, seconds = 0, ts = 0, es = 0;
+	int ls = CenterPrintOffset(self, "ls") + (iKey(self, "ktpl") ? 12 : 0);
 
 	qbool sc_ok = false;
 	gedict_t *p, *ed1, *ed2;
 	gedict_t *g = self->ct == ctSpec ? PROG_TO_EDICT(self->s.v.goalentity) : NULL;
 	gedict_t *e = self->ct == ctPlayer ? self : (g ? g : world); // stats of whom we want to show
 
-	if ((i = ls) > 0)
+	if (ls > 0)
 	{
-		i = bound(0, i, sizeof(buf) - 1);
-		memset((void*) buf, (int)'\n', i);
-		buf[i] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', ls);
 	}
 
 	if ((e == world) || (e->ct != ctPlayer))
 	{ // spec tracking no one
-		G_centerprint(self, "%s%s", buf, redtext("Tracking no one (+scores)"));
+		strlcat(buf, redtext("Tracking no one (+scores)"), sizeof(buf));
+		G_centerprint(self, "%s", buf);
 
 		self->need_clearCP = 1;
 		self->sc_stats_time = g_globalvars.time + SC_STATS_UPDATE;
@@ -3944,24 +3938,17 @@ void Print_Scores(void)
 		}
 	}
 
-	// add spaces, so line in most cases is don't move from side to side during frags changes
-	if ((i = (isCTF() ? sizeof("  [-zzzzz]") - 1 : sizeof("  t:xxxxx  e:yyyyy  [-zzzzz]") - 1)
-			- strlen(last_va)) > 0)
+	// Keep the score display steady as frag counts change.
+	width = isCTF() ? sizeof("  [-zzzzz]") - 1 : sizeof("  t:xxxxx  e:yyyyy  [-zzzzz]") - 1;
+	length = strlen(last_va);
+	if (length < width)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)' ', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), ' ', (int)(width - length));
 	}
 
-	if ((i = ls) < 0)
+	if (ls < 0)
 	{
-		int offset = strlen(buf);
-
-		i = bound(0, -i, (int)sizeof(buf) - offset - 1);
-		memset((void*)(buf + offset), (int)'\n', i);
-		buf[i + offset] = 0;
+		AppendPadding(buf, sizeof(buf), '\n', ls);
 	}
 
 	if (strnull(buf))

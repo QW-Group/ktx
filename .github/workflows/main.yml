@@ -10,6 +10,9 @@ on:
   release:
     types: [published]
 
+env:
+  KTX_WARNINGS_AS_ERRORS: 'ON'
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,7 +61,7 @@ jobs:
       image: "debian:stable"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ktx
 
@@ -68,15 +71,15 @@ jobs:
           apt-get -qq install build-essential cmake ninja-build ${{ join(matrix.packages, ' ') }}
 
       - name: Get number of CPU cores
-        uses: SimenB/github-actions-cpu-cores@v2
+        uses: SimenB/github-actions-cpu-cores@v3
         id: cpu-cores
         if: matrix.target == 'qvm'
 
-      - uses: ammaraskar/gcc-problem-matcher@0.3.0
+      - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # Node.js 24, pending a tagged release
         if: matrix.target != 'qvm'
 
       - name: Checkout q3lcc
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ec-/q3lcc
           path: q3lcc
@@ -84,7 +87,7 @@ jobs:
 
       - name: Build q3lcc
         run: |
-          make -j ${{ steps.cpu-cores.outputs.count }} PLATFORM=$(uname -s) ARCH=$(uname -m)
+          make -j ${{ steps.cpu-cores.outputs.count }} PLATFORM="$(uname -s)" ARCH="$(uname -m)"
           mv build*/q3lcc build*/q3rcc build*/q3cpp /usr/local/bin
         working-directory: q3lcc
         if: matrix.target == 'qvm'
@@ -95,7 +98,7 @@ jobs:
           mv build/*/qwprogs.* ..
         working-directory: ktx
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: qwprogs-${{ matrix.target }}
           path: |
@@ -110,7 +113,7 @@ jobs:
       image: "debian:stable"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ktx
 
@@ -126,7 +129,7 @@ jobs:
           mv build/csprogs/csprogs.dat build/csprogs/csprogs.lno ..
         working-directory: ktx
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: csprogs
           path: |
@@ -138,9 +141,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: ammaraskar/gcc-problem-matcher@0.3.0
+      - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # Node.js 24, pending a tagged release
 
       - name: Build
         run: |
@@ -152,9 +155,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: ammaraskar/msvc-problem-matcher@0.3.0
+      - uses: ammaraskar/msvc-problem-matcher@47189a176388253d16c6f0b79eee6274512b761a # Node.js 24, pending a tagged release
 
       - name: Build
         run: |
@@ -166,9 +169,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: ammaraskar/gcc-problem-matcher@0.3.0
+      - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # Node.js 24, pending a tagged release
 
       - name: Build
         run: |
@@ -180,9 +183,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: ammaraskar/gcc-problem-matcher@0.3.0
+      - uses: ammaraskar/gcc-problem-matcher@cb2e3f949c41b7818628f35f8484a9b0acf90cf9 # Node.js 24, pending a tagged release
 
       - name: Build
         run: |
@@ -196,23 +199,23 @@ jobs:
     if: github.repository == 'QW-Group/ktx' && ((github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release')
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ktx
 
       - name: Get release date
         run: |
           RELEASE_DATE=$(git log -1 --format=%cI "${{ github.ref_name }}")
-          echo "RELEASE_DATE=$RELEASE_DATE" >> $GITHUB_ENV
+          echo "RELEASE_DATE=$RELEASE_DATE" >> "$GITHUB_ENV"
         working-directory: ktx
 
       - name: Download Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
 
       - name: Collect GitHub release artifacts
         run: |
           dist_dir=$(pwd)/dist
-          mkdir $dist_dir
+          mkdir "$dist_dir"
           find qwprogs* csprogs -type f -exec sha256sum {} \; > "${dist_dir}/checksums.txt"
 
           # Reset timestamp to time of tag
@@ -220,13 +223,13 @@ jobs:
           touch --date="${RELEASE_DATE}" "${dist_dir}/checksums.txt"
 
           for target in qwprogs* csprogs; do
-            (cd $target; zip -o -9 "${dist_dir}/${target}.zip" *)
+            (cd "$target" && zip -o -9 "${dist_dir}/${target}.zip" ./*)
           done
-          echo "GITHUB_ARTIFACTS=$dist_dir" >> $GITHUB_ENV
+          echo "GITHUB_ARTIFACTS=$dist_dir" >> "$GITHUB_ENV"
         if: github.event_name == 'release'
 
       - name: Attach artifacts to GitHub release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           files: ${{ env.GITHUB_ARTIFACTS }}/*
         env:
@@ -243,7 +246,7 @@ jobs:
           SSH_AUTH_SOCK: /tmp/ssh_agent.sock
         shell: bash
         run: |
-          ssh-agent -a $SSH_AUTH_SOCK > /dev/null
+          ssh-agent -a "$SSH_AUTH_SOCK" > /dev/null
           ssh-add - <<< "${{ secrets.SSH_PRIVATE_KEY }}"
 
       - name: Prepare upload to builds.quakeworld.nu
@@ -283,20 +286,20 @@ jobs:
             main_target_dir="${main_dir}/${os_arch_dir}"
             latest_target_dir="${latest_dir}/${os_arch_dir}"
             mkdir -p "${main_target_dir}" "${latest_target_dir}"
-            for src in $(find "${target}" -type f); do
-              filename=$(basename "${src}")
+            find "${target}" -type f -print0 | while IFS= read -r -d '' src; do
+              filename=${src##*/}
               cp "${src}" "${main_target_dir}/${prefix}${filename}"
               cp "${src}" "${latest_target_dir}/${filename}"
             done
-            (cd "${main_target_dir}" && md5sum * > "${prefix}qwprogs.md5")
-            (cd "${latest_target_dir}" && md5sum * > "qwprogs.md5")
+            (cd "${main_target_dir}" && md5sum -- * > "${prefix}qwprogs.md5")
+            (cd "${latest_target_dir}" && md5sum -- * > "qwprogs.md5")
           done
 
           main_csprogs_dir="${main_dir}/csprogs"
           latest_csprogs_dir="${latest_dir}/csprogs"
           mkdir -p "${main_csprogs_dir}" "${latest_csprogs_dir}"
-          for src in $(find csprogs -type f); do
-            filename=$(basename "${src}")
+          find csprogs -type f -print0 | while IFS= read -r -d '' src; do
+            filename=${src##*/}
             cp "${src}" "${main_csprogs_dir}/${prefix}${filename}"
             cp "${src}" "${latest_csprogs_dir}/${filename}"
           done
