@@ -334,7 +334,7 @@ static void WeaponState_HookFinished(float finished)
 		ws_predicted.attack_finished = finished;
 }
 
-static float WeaponState_HookInHand(void)
+static inline float WeaponState_HookInHand(void)
 {
 	return ws_predicted.weapon_index == WEAPON_HOOK;
 }

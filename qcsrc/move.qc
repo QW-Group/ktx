@@ -249,7 +249,7 @@ void Move_Discard(void)
  * is left to it. And the splashes of the player's own that it holds for their
  * clock, as it last sent them; see knock.qc.
  */
-float Move_KickScale(void)
+inline float Move_KickScale(void)
 {
 	return base_kick_scale;
 }
@@ -441,18 +441,18 @@ void Move_ReplayBegin(float frame)
 }
 
 // Whether the player is being moved in this replay.
-float Move_Running(void)
+inline float Move_Running(void)
 {
 	return sim_running;
 }
 
 // Where the player is and how fast they are going, as far as the replay has got.
-vector Move_Origin(void)
+inline vector Move_Origin(void)
 {
 	return sim.origin;
 }
 
-vector Move_Velocity(void)
+inline vector Move_Velocity(void)
 {
 	return sim.velocity;
 }
@@ -620,7 +620,7 @@ void Move_Step(float frame)
 }
 
 // Whether the command just replayed took the player through a teleporter.
-float Move_Teleported(void)
+inline float Move_Teleported(void)
 {
 	return sim_teleported;
 }

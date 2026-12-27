@@ -468,7 +468,7 @@ static void Projectile_RocketLight(void)
 }
 
 // Where a straight-line projectile is now, carried on from its last sample.
-static vector Projectile_LinearOrigin(entity e)
+static inline vector Projectile_LinearOrigin(entity e)
 {
 	return e.s_origin + e.s_velocity * (time - e.s_time);
 }
