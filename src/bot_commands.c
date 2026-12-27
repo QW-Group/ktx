@@ -2800,6 +2800,16 @@ void BotStartFrame(void)
 			}
 		}
 
+		if (FrogbotsCheckMapSupport())
+		{
+			int missing_bots = challenge_missing_bots();
+
+			while (missing_bots-- > 0)
+			{
+				FrogbotsAddbot(FrogbotSkillLevel(), "", false);
+			}
+		}
+
 		if (FrogbotsCheckMapSupport() && human_count
 				&& ((g_globalvars.time - last_auto_client) >= max(auto_delay, 1)))
 		{

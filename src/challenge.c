@@ -111,4 +111,26 @@ void challenge_apply_settings(void)
 	FrogbotsRemoveAll();
 }
 
+// bots to add now: a full set once the humans are alone before a match
+int challenge_missing_bots(void)
+{
+	int bot_count;
+	int human_count;
+
+	if (!challenge_enabled() || match_in_progress)
+	{
+		return 0;
+	}
+
+	bot_count = CountBots();
+	human_count = CountPlayers() - bot_count;
+
+	if (bot_count || !human_count)
+	{
+		return 0;
+	}
+
+	return min((int)cvar("maxclients") - human_count, TOT_BOT_COUNT);
+}
+
 #endif // BOT_SUPPORT

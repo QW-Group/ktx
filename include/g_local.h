@@ -1347,6 +1347,7 @@ qbool tot_mode_enabled(void);
 #ifdef BOT_SUPPORT
 qbool challenge_enabled(void);
 void challenge_apply_settings(void);
+int challenge_missing_bots(void);
 #else
 // a challenge needs bots: without bot support there is none to enable
 #define challenge_enabled()        (false)
