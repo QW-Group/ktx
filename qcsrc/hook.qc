@@ -54,16 +54,6 @@ static float	hs_have;	// a state has arrived
 static entity	hook_model;	// the predicted hook, as drawn
 
 /*
- * Where ezQuake draws the player between commands, the hook and its chain are
- * drawn so too, on their way from where the command before the newest left them
- * to where the newest does; see Move_ViewFraction. Moved a command at a time
- * they would shake against that view.
- */
-static float	prev_out;			// as the command before the newest left things:
-static vector	prev_org;			// the hook
-static vector	hook_draw_org;		// the hook, as drawn
-
-/*
  * The view model's part in it. The server animates the hook in the player's
  * own think, which comes round once a command: the command that throws shows
  * the throw, and the first one to find the hook gone shows it coming back, each
@@ -195,7 +185,6 @@ void Hook_FrameBegin(void)
 void Hook_ReplayBegin(void)
 {
 	hs = hs_server;
-	prev_out = FALSE;
 	anim_thrown = FALSE;
 	anim_released = FALSE;
 	anim_release_next = FALSE;
@@ -422,32 +411,14 @@ float Hook_ViewFrame(void)
 	return (Hook_PlayerSpeed() >= HOOK_FAST_SPEED) ? 4 : 3;
 }
 
-/*
- * The newest command is about to be replayed. Keeps how the hook stands before
- * it; see prev_org.
- */
-void Hook_NewestBegin(void)
-{
-	prev_out = (hs.flags & HOOKINFO_OUT) ? TRUE : FALSE;
-	prev_org = hs.org;
-}
-
 // After Move_ReplayEnd, which says how far from the engine's player ours is drawn.
 void Hook_ReplayEnd(void)
 {
-	float frac;
-
 	if (!Hook_Predictable() || !player_playable)
 		return;
 
 	// from here the server's copy of our hook is not drawn; see Hook_Draw
 	hook_predicting = TRUE;
-
-	frac = Move_ViewFraction();
-	hook_draw_org = hs.org;
-
-	if (frac < 1 && prev_out && (hs.flags & HOOKINFO_OUT))
-		hook_draw_org = prev_org + (hs.org - prev_org) * frac;
 
 	if (autocvar_cl_predict_debug > 1 && (hs.flags & HOOKINFO_OUT))
 	{
@@ -473,8 +444,8 @@ void Hook_Draw(void)
 	// The chain hangs from the player, who is where the view is.
 	from = pmove_org + move_view_shift;
 
-	if (!(hs.flags & HOOKINFO_ON) || vlen(hook_draw_org - from) > HOOK_CHAIN_MIN)
-		Projectile_DrawChain(from, hook_draw_org, hook_custom_models);
+	if (!(hs.flags & HOOKINFO_ON) || vlen(hs.org - from) > HOOK_CHAIN_MIN)
+		Projectile_DrawChain(from, hs.org, hook_custom_models);
 
 	// in a player, where the server does not show it either
 	if (hs.flags & HOOKINFO_HIDDEN)
@@ -486,7 +457,7 @@ void Hook_Draw(void)
 		hook_model.hook_custom = hook_custom_models + 1;
 	}
 
-	setorigin(hook_model, hook_draw_org);
+	setorigin(hook_model, hs.org);
 
 	if (hs.vel != '0 0 0')
 		hook_model.angles = HOOK_SPIN * time;

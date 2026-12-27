@@ -1850,9 +1850,15 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	// how many teleporters have taken them and left the turn to this client
 	WriteByte(MSG_CSQC, owner->client_turns & 255);
 
+	/*
+	 * Where they are goes as floats. A coord is rounded to an eighth of a unit
+	 * unless the client was given float coords, and the replay starts from
+	 * here: each state would start it from a place rounded anew, and the
+	 * player it draws would be moved by the difference with every command.
+	 */
 	for (i = 0; i < 3; i++)
 	{
-		WriteCoord(MSG_CSQC, owner->s.v.origin[i]);
+		WriteFloat(MSG_CSQC, owner->s.v.origin[i]);
 	}
 
 	for (i = 0; i < 3; i++)
@@ -1864,9 +1870,10 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	{
 		WriteShort(MSG_CSQC, NUM_FOR_EDICT(ride));
 
+		// as floats too: the player is put as far from the mover as they are here
 		for (i = 0; i < 3; i++)
 		{
-			WriteCoord(MSG_CSQC, ride->s.v.origin[i]);
+			WriteFloat(MSG_CSQC, ride->s.v.origin[i]);
 		}
 	}
 
