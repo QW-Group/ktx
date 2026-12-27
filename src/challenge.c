@@ -10,10 +10,13 @@ typedef struct
 	float value;
 } challenge_setting_t;
 
+// update when the challenge settings change
+#define TOT_CHALLENGE_VERSION 1
+
 // one human against this many bots
 #define TOT_BOT_COUNT 8
 
-static const challenge_setting_t tot_competitive_settings[] =
+static const challenge_setting_t tot_challenge_settings[] =
 {
 	{ TOT_MODE_VARIABLE, 1 },
 	{ FB_CVAR_ENABLED, 1 },
@@ -100,9 +103,9 @@ void challenge_apply_settings(void)
 {
 	int i;
 
-	for (i = 0; i < sizeof(tot_competitive_settings) / sizeof(tot_competitive_settings[0]); i++)
+	for (i = 0; i < sizeof(tot_challenge_settings) / sizeof(tot_challenge_settings[0]); i++)
 	{
-		cvar_fset(tot_competitive_settings[i].cvar, tot_competitive_settings[i].value);
+		cvar_fset(tot_challenge_settings[i].cvar, tot_challenge_settings[i].value);
 	}
 
 	cvar_fset("k_disallow_weapons", tot_disallowed_weapons());
@@ -131,6 +134,56 @@ int challenge_missing_bots(void)
 	}
 
 	return min((int)cvar("maxclients") - human_count, TOT_BOT_COUNT);
+}
+
+// for demo readers: the line is only in the demo of a valid challenge match
+void challenge_match_start(void)
+{
+	if (!challenge_enabled() || !challenge_is_valid())
+	{
+		return;
+	}
+
+	stuffcmd_flags(world, STUFFCMD_DEMOONLY,
+					"//ktx challenge \"\\name\\tot\\version\\%d\\bot_file_crc32\\%s"
+					"\\ktx_commit\\%s\"\n",
+					TOT_CHALLENGE_VERSION, BotRoutingFileCrc32(), GIT_COMMIT);
+}
+
+qbool challenge_is_valid(void)
+{
+	gedict_t *p;
+	int i;
+
+	for (i = 0; i < sizeof(tot_challenge_settings) / sizeof(tot_challenge_settings[0]); i++)
+	{
+		if (cvar(tot_challenge_settings[i].cvar) != tot_challenge_settings[i].value)
+		{
+			return false;
+		}
+	}
+
+	if (cvar("k_disallow_weapons") != tot_disallowed_weapons())
+	{
+		return false;
+	}
+
+	// one human against the bots
+	if ((CountBots() != TOT_BOT_COUNT) || (CountPlayers() != TOT_BOT_COUNT + 1))
+	{
+		return false;
+	}
+
+	for (p = world; (p = find_plr(p));)
+	{
+		// a bot keeps the skill it was added with
+		if (p->isBot && (p->fb.skill.skill_level != FrogbotSkillLevel()))
+		{
+			return false;
+		}
+	}
+
+	return true;
 }
 
 #endif // BOT_SUPPORT

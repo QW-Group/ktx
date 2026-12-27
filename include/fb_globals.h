@@ -374,6 +374,7 @@ void BotsMatchStart(void);
 void BotsAssignTeamFlags(void);
 qbool HasWeapon(gedict_t *player, int weapon);
 void FrogbotsRemoveAll(void);
+const char* BotRoutingFileCrc32(void);
 int FrogbotSkillLevel(void);
 int FrogbotHealth(void);
 int FrogbotWeapon(void);

@@ -380,15 +380,24 @@ void SetMarkerViewOffset(int marker, float zOffset)
 	markers[marker]->s.v.view_ofs[2] = zOffset;
 }
 
+static char bot_routing_file_crc32[] = "00000000";
+
+static unsigned int Crc32Update(unsigned int crc, const char *text);
+static void SetBotRoutingFileCrc32(unsigned int crc);
+
 qbool LoadBotRoutingFromFile(void)
 {
 	fileHandle_t file = -1;
 	char lineData[128];
 	char argument[128];
+	unsigned int crc = 0xFFFFFFFF;
 
 	// Load bot definition file: frogbots rely on objects spawning 
 	//    markers, so be aware of alternative .ent files
 	char *entityFile = cvar_string("k_entityfile");
+
+	SetBotRoutingFileCrc32(0);
+
 	if (!strnull(entityFile))
 	{
 		file = std_fropen("maps/%s.bot", entityFile);
@@ -414,6 +423,7 @@ qbool LoadBotRoutingFromFile(void)
 
 	while (std_fgets(file, lineData, sizeof(lineData)))
 	{
+		crc = Crc32Update(crc, lineData);
 		trap_CmdTokenize(lineData);
 
 		trap_CmdArgv(0, argument, sizeof(argument));
@@ -609,7 +619,43 @@ qbool LoadBotRoutingFromFile(void)
 
 	std_fclose(file);
 
+	// std_fgets leaves a last line without newline in the buffer
+	SetBotRoutingFileCrc32(~Crc32Update(crc, lineData));
+
 	return true;
+}
+
+// 8 hex digits, zeros when the map has no file
+const char* BotRoutingFileCrc32(void)
+{
+	return bot_routing_file_crc32;
+}
+
+static unsigned int Crc32Update(unsigned int crc, const char *text)
+{
+	int bit;
+
+	for (; *text; text++)
+	{
+		crc ^= (unsigned char)*text;
+
+		for (bit = 0; bit < 8; bit++)
+		{
+			crc = (crc & 1) ? ((crc >> 1) ^ 0xEDB88320) : (crc >> 1);
+		}
+	}
+
+	return crc;
+}
+
+static void SetBotRoutingFileCrc32(unsigned int crc)
+{
+	int i;
+
+	for (i = 0; i < 8; i++)
+	{
+		bot_routing_file_crc32[i] = "0123456789abcdef"[(crc >> (28 - 4 * i)) & 15];
+	}
 }
 
 #endif

@@ -1348,10 +1348,14 @@ qbool tot_mode_enabled(void);
 qbool challenge_enabled(void);
 void challenge_apply_settings(void);
 int challenge_missing_bots(void);
+void challenge_match_start(void);
+qbool challenge_is_valid(void);
 #else
 // a challenge needs bots: without bot support there is none to enable
 #define challenge_enabled()        (false)
 #define challenge_apply_settings()
+#define challenge_match_start()
+#define challenge_is_valid()       (false)
 #endif
 
 // private games
