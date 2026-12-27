@@ -2421,6 +2421,13 @@ void FrogbotsCommand(void)
 		return;
 	}
 
+	if (match_in_progress && challenge_enabled())
+	{
+		G_sprint(self, PRINT_HIGH, "Command is locked while match is in progress\n");
+
+		return;
+	}
+
 	if (!bots_enabled())
 	{
 		trap_CmdArgv(1, command, sizeof(command));
