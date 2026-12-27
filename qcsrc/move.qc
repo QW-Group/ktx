@@ -515,12 +515,30 @@ static void Move_Note(float frame)
  * player with, and one that is heard leaves them with none upwards; see
  * CheckLand. It holds what their feet are in against what that command left
  * them in; see WaterMove.
+ *
+ * Most of the commands a replay goes over were heard on an earlier replay, and
+ * nothing is heard on those again. What the player's feet are in is asked of
+ * the world, so it is asked from the newest of them on: that is the one the
+ * first new command holds its own against. What a landing does to their speed
+ * is done on every command, heard or not.
  */
 static void Move_Footing(float frame, float jumped)
 {
-	float feet = Move_Feet();
-	float wet = feet <= CONTENT_WATER;
-	float landed = (sim_last_vz < LAND_SPEED) && (sim.flags & FL_ONGROUND);
+	float fell = sim_last_vz;
+	float landed = (fell < LAND_SPEED) && (sim.flags & FL_ONGROUND);
+	float feet, wet;
+
+	// uphill, or a jump on the next command would add to it; a speed downwards stays
+	if (landed && sim.velocity_z > 0)
+		sim.velocity_z = 0;
+
+	sim_last_vz = landed ? 0 : sim.velocity_z;
+
+	if (frame < footing_frame)
+		return;
+
+	feet = Move_Feet();
+	wet = feet <= CONTENT_WATER;
 
 	if (frame > footing_frame)
 	{
@@ -533,14 +551,9 @@ static void Move_Footing(float frame, float jumped)
 			MoveSound_Water(feet);
 
 		if (landed)
-			MoveSound_Land(sim_last_vz, feet);
+			MoveSound_Land(fell, feet);
 	}
 
-	// uphill, or a jump on the next command would add to it; a speed downwards stays
-	if (landed && sim.velocity_z > 0)
-		sim.velocity_z = 0;
-
-	sim_last_vz = landed ? 0 : sim.velocity_z;
 	sim_wet = wet;
 }
 
