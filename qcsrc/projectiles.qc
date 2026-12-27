@@ -445,15 +445,17 @@ static void Projectile_EffectLight(void)
  */
 static void Projectile_RocketLight(void)
 {
-	float scale = cvar("r_rocketlight");
 	float radius = ROCKET_LIGHT_RADIUS;
 	vector colour = ROCKET_LIGHT_COLOUR;
+	float scale;
 
 	if (engine_is_ezquake)
 	{
 		trailparticles(self.trail_fx, self, self.origin, self.origin);
 		return;
 	}
+
+	scale = cvar("r_rocketlight");
 
 	if (!scale)
 		return;
@@ -711,45 +713,59 @@ static float Projectile_Predraw(void)
 
 	// Level 2 traces the first few frames of flight; level 1 keeps to the events
 	// worth noticing, so it stays readable while playing.
-	if (autocvar_cl_predict_debug > 1 && self.debug_count < 5)
+	if (autocvar_cl_predict_debug > 1)
 	{
-		self.debug_count++;
-		print(sprintf("proj: %s #%g at %s age %g\n",
-		              self.is_local ? "local" : "server",
-		              self.entnum, vtos(self.origin), time - self.s_time));
+		if (self.debug_count < 5)
+		{
+			self.debug_count++;
+			print(sprintf("proj: %s #%g at %s age %g\n",
+			              self.is_local ? "local" : "server",
+			              self.entnum, vtos(self.origin), time - self.s_time));
+		}
 	}
 
-	// Our own projectile starts at the eye, where drawing it only flickers, so
-	// the trail is carried along without it being drawn.
-	view_dist = vlen(self.origin - getproperty(VF_ORIGIN));
-	if (self.owner_num == player_localentnum && view_dist < TOO_CLOSE_RADIUS)
+	if (self.owner_num != player_localentnum)
 	{
-		self.trail_org = self.origin;
-		return PREDRAW_NEXT;
-	}
-
-	/*
-	 * Nor does our own projectile trail until it is some way off. Without this
-	 * program the trail starts where the server's entity is first seen, a frame
-	 * and the shooter's latency into the flight; started at the muzzle, its first
-	 * particles fill the view. Carried along until then, the trail starts out
-	 * there with nothing laid back towards the eye, wherever it was seeded. Once
-	 * started it stays so, for a grenade that bounces back.
-	 */
-	if (self.owner_num == player_localentnum && !self.trail_started)
-	{
-		self.trail_org = self.origin;
-		self.trail_started = (view_dist >= TRAIL_OWN_START);
+		Projectile_EmitTrail();
 	}
 	else
 	{
-		Projectile_EmitTrail();
+		// Our own projectile starts at the eye, where drawing it only flickers,
+		// so the trail is carried along without it being drawn.
+		view_dist = vlen(self.origin - getproperty(VF_ORIGIN));
+
+		if (view_dist < TOO_CLOSE_RADIUS)
+		{
+			self.trail_org = self.origin;
+			return PREDRAW_NEXT;
+		}
+
+		/*
+		 * Nor does our own projectile trail until it is some way off. Without
+		 * this program the trail starts where the server's entity is first seen,
+		 * a frame and the shooter's latency into the flight; started at the
+		 * muzzle, its first particles fill the view. Carried along until then,
+		 * the trail starts out there with nothing laid back towards the eye,
+		 * wherever it was seeded. Once started it stays so, for a grenade that
+		 * bounces back.
+		 */
+		if (self.trail_started)
+		{
+			Projectile_EmitTrail();
+		}
+		else
+		{
+			self.trail_org = self.origin;
+			self.trail_started = (view_dist >= TRAIL_OWN_START);
+		}
 	}
 
 	if (self.modelflags & MF_ROCKET)
 		Projectile_RocketLight();
 
-	Projectile_EffectLight();
+	// most carry none of the server's effect bits
+	if (self.sv_effects)
+		Projectile_EffectLight();
 
 	return Projectile_Draw();
 }
