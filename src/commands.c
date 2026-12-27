@@ -135,6 +135,8 @@ void ToggleSpecTalk(void);
 void ToggleSpeed(void);
 void VotePickup(void);
 void UserMode(float umode);
+static void SetUserMode(float umode, char *matchtag);
+void Challenge(void);
 void Wp_Reset(void);
 void Wp_Stats(float on);
 void Sc_Stats(float on);
@@ -584,6 +586,7 @@ const char CD_NODESC[] = "no desc";
 // }
 // { ToT
 #define CD_TOT				"toggle Tribe of Tjernobyl mode"
+#define CD_CHALLENGE		"start a bot challenge: tot"
 // }
 #define CD_FORCE_SPEC		"force spec players"
 // { server side bans
@@ -1045,6 +1048,7 @@ cmd_t cmds[] =
 #ifdef BOT_SUPPORT
 	// { FROGBOTS
 	{ "botcmd", 					FrogbotsCommand, 				0, 			CF_BOTH | CF_MATCHLESS | CF_PARAMS, 								CD_BOTCOMMAND },
+	{ "challenge", 					Challenge, 						0, 			CF_PLAYER | CF_SPC_ADMIN | CF_PARAMS, 									CD_CHALLENGE },
 	// }
 #endif
 
@@ -4186,6 +4190,7 @@ const char common_um_init[] =
 	"k_midair 0\n"					// midair off
 	LGCMODE_VARIABLE " 0\n"			// LGC mode off
 	TOT_MODE_VARIABLE " 0\n"			// ToT mode off
+	CHALLENGE_VARIABLE " 0\n"			// challenge off
 	"fraglimit 0\n"					// fraglimit %)
 	"dp 1\n"						// drop pack
 	"dq 0\n"						// drop quad
@@ -4532,6 +4537,13 @@ const char tot_um_init[] =
 	"timelimit 5\n"
 ;
 
+#ifdef BOT_SUPPORT
+// the settings are in challenge.c
+const char challenge_tot_um_init[] =
+	CHALLENGE_VARIABLE " 1\n"
+;
+#endif
+
 usermode um_list[] =
 {
 	{ "1on1", 		"\223 on \223", 		_1on1_um_init, 		UM_1ON1, 	 1 },
@@ -4551,6 +4563,9 @@ usermode um_list[] =
 	{ "wipeout", 	"Wipeout", 				wipeout_um_init, 	UM_4ON4,	 0 },
 	{ "ca", 		"Clan Arena", 			carena_um_init, 	UM_4ON4,	 0 },
 	{ "tot", 		"Tribe of Tjernobyl", 			tot_um_init, 	UM_FFA,	 0 },
+#ifdef BOT_SUPPORT
+	{ "challenge_tot", "Tribe of Tjernobyl challenge", challenge_tot_um_init, UM_FFA, 0 },
+#endif
 };
 
 int um_cnt = sizeof(um_list) / sizeof(um_list[0]);
@@ -4626,6 +4641,36 @@ void UserMode(float umode)
 {
 	char matchtag[20] =
 		{ 0 };
+
+	// get user supplied matchtag if any.
+	trap_CmdArgs(matchtag, sizeof(matchtag));
+
+	SetUserMode(umode, matchtag);
+}
+
+#ifdef BOT_SUPPORT
+// challenge <name>
+void Challenge(void)
+{
+	char name[32];
+	int um_idx;
+
+	trap_CmdArgv(1, name, sizeof(name));
+	um_idx = um_idx_byname(va("challenge_%s", name));
+
+	if (um_idx < 0)
+	{
+		G_sprint(self, 2, "usage: challenge tot\n");
+
+		return;
+	}
+
+	SetUserMode(um_idx + 1, "");
+}
+#endif
+
+static void SetUserMode(float umode, char *matchtag)
+{
 	const char *um;
 	char buf[1024 * 4];
 	char *cfg_name;
@@ -4665,9 +4710,6 @@ void UserMode(float umode)
 
 		return;
 	}
-
-	// get user supplied matchtag if any.
-	trap_CmdArgs(matchtag, sizeof(matchtag));
 
 	um = um_list[(int)umode].name;
 
@@ -4832,6 +4874,12 @@ void UserMode(float umode)
 	{
 		trap_readcmd(va("exec %s\n", cfg_name), buf, sizeof(buf));
 		G_cprint("%s", buf);
+	}
+
+	if (challenge_enabled())
+	{
+		// after the configs: a server cannot change the challenge settings
+		challenge_apply_settings();
 	}
 
 	HM_unpick_all_spawns();

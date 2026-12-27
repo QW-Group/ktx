@@ -1921,14 +1921,17 @@ static void FrogbotsFillServer(void)
 	cvar_fset(FB_CVAR_SKILL, skill_level);
 }
 
-static void FrogbotsRemoveAll(void)
+void FrogbotsRemoveAll(void)
 {
+	gedict_t *caller = self; // a bot leaving the game replaces self
 	int bot_count = CountBots();
 
 	while (bot_count-- > 0)
 	{
 		FrogbotsRemovebot_f();
 	}
+
+	self = caller;
 }
 
 static void FrogbotGoalSummary(void)

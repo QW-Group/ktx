@@ -1342,6 +1342,17 @@ void lgc_register_hit(vec3_t start, gedict_t *player, gedict_t *victim);
 
 qbool tot_mode_enabled(void);
 
+#define CHALLENGE_VARIABLE "k_challenge"
+
+#ifdef BOT_SUPPORT
+qbool challenge_enabled(void);
+void challenge_apply_settings(void);
+#else
+// a challenge needs bots: without bot support there is none to enable
+#define challenge_enabled()        (false)
+#define challenge_apply_settings()
+#endif
+
 // private games
 qbool is_private_game(void);
 qbool is_logged_in(gedict_t *p);

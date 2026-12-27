@@ -99,6 +99,7 @@ set(SRC_COMMON
 	"${DIR_SRC}/bot_world.c"
 	"${DIR_SRC}/buttons.c"
 	"${DIR_SRC}/captain.c"
+	"${DIR_SRC}/challenge.c"
 	"${DIR_SRC}/coach.c"
 	"${DIR_SRC}/clan_arena.c"
 	"${DIR_SRC}/client.c"

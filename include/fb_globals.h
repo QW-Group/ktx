@@ -373,6 +373,7 @@ void BotsBackpackTouchedNonPlayer(gedict_t *backpack, gedict_t *entity);
 void BotsMatchStart(void);
 void BotsAssignTeamFlags(void);
 qbool HasWeapon(gedict_t *player, int weapon);
+void FrogbotsRemoveAll(void);
 int FrogbotSkillLevel(void);
 int FrogbotHealth(void);
 int FrogbotWeapon(void);
