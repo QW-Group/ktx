@@ -22,6 +22,22 @@ option(BUILD_CSPROGS "Compile csprogs.dat in this build, which needs fteqcc" ON)
 option(SANITIZE "Build with -fsanitize=address,undefined" OFF)
 option(KTX_WARNINGS_AS_ERRORS "Treat KTX build warnings as errors" "$ENV{KTX_WARNINGS_AS_ERRORS}")
 
+# Short git commit of the build, empty when neither git nor GitHub Actions knows it.
+execute_process(COMMAND git rev-parse --short=8 HEAD
+	WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+	OUTPUT_VARIABLE GIT_COMMIT
+	OUTPUT_STRIP_TRAILING_WHITESPACE
+	ERROR_QUIET
+	)
+# The CI build has no git checkout, only the files.
+if("${GIT_COMMIT}" STREQUAL "" AND DEFINED ENV{GITHUB_SHA})
+	string(SUBSTRING "$ENV{GITHUB_SHA}" 0 8 GIT_COMMIT)
+endif()
+# Read the commit again when HEAD moves.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git/logs/HEAD")
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/.git/logs/HEAD")
+endif()
+
 # Apply to qwprogs and the bundled q3asm. The external tools build separately.
 if(KTX_WARNINGS_AS_ERRORS)
 	if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
@@ -169,6 +185,7 @@ set_target_properties(${PROJECT_NAME}
 	PROPERTIES PREFIX "" # Strip lib prefix.
 	C_VISIBILITY_PRESET hidden # Hide all symbols unless excplicitly marked to export.
 	)
+target_compile_definitions(${PROJECT_NAME} PRIVATE GIT_COMMIT="${GIT_COMMIT}")
 if(BOT_SUPPORT)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE BOT_SUPPORT=1)
 endif()
@@ -266,7 +283,7 @@ add_custom_target(vmdir
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${VM_DIR}
 	)
 set(QVM_COMPILER "q3lcc")
-set(QVM_C_FLAGS -DQ3_VM -S -Wf-target=bytecode -Wf-g)
+set(QVM_C_FLAGS -DQ3_VM -S -Wf-target=bytecode -Wf-g -DGIT_COMMIT=\"${GIT_COMMIT}\")
 if(BOT_SUPPORT)
 	set(QVM_C_FLAGS ${QVM_C_FLAGS} -DBOT_SUPPORT=1)
 endif()
