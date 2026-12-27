@@ -70,6 +70,14 @@ static float	last_projectile_frame;
 static float	last_sound_clock;
 static float	last_projectile_clock;
 
+/*
+ * Whether the server lets the weapon be predicted, and whether the hook is one
+ * of ours to predict, are as the server's last word has them for every command
+ * of a replay. So they are asked once for all of them, not with each.
+ */
+static float	replay_allowed;
+static float	replay_hook;
+
 void WeaponState_Reset(void)
 {
 	ws_have_state = FALSE;
@@ -675,7 +683,7 @@ static void WeaponState_Attack(float buttons)
 	{
 		ws_predicted.attack_finished = ws_predicted.client_time + HOOK_ATTACK_TIME;
 
-		if (Hook_Predictable())
+		if (replay_hook)
 			WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
 
 		return;
@@ -715,7 +723,7 @@ static void WeaponState_Step(void)
 	 * The server has switched prediction off, usually because the round has not
 	 * started. Keep the clock moving and hold the weapon closed.
 	 */
-	if (!Pred_ServerAllows(ws_predicted.predflags))
+	if (!replay_allowed)
 	{
 		ws_predicted.client_time += input_timelength;
 		ws_predicted.impulse = 0;
@@ -783,7 +791,7 @@ static void WeaponState_BasePose(void)
 	float oldest = max(0, ws_state_frame - PRED_MASK);
 	float f = ws_state_frame;
 	float slot, known;
-	float hook = (WeaponState_HookInHand() && Hook_Predictable());
+	float hook = (replay_hook && WeaponState_HookInHand());
 
 	// on a local server it is newer than the last replay: go on from the end of that
 	while (f > oldest && pose_command[f & PRED_MASK] != f)
@@ -893,7 +901,7 @@ static void WeaponState_ShowPose(float pending)
  */
 void WeaponState_Replay(void)
 {
-	float threshold, pending;
+	float threshold, pending, effects;
 	float was_weapon, was_frame, was_since;
 
 	// The weapon is not predicted: the engine draws the gun and plays every sound.
@@ -933,6 +941,8 @@ void WeaponState_Replay(void)
 	                  clientcommandframe - 1);
 
 	ws_predicted = ws_server;
+	replay_allowed = Pred_ServerAllows(ws_server.predflags);
+	replay_hook = Hook_Predictable();
 	WeaponState_BasePose();
 	Move_ReplayBegin(ws_state_frame);
 	Hook_ReplayBegin();
@@ -948,10 +958,11 @@ void WeaponState_Replay(void)
 		was_weapon = ws_predicted.weapon_index;
 		was_frame = ws_predicted.frame;
 		was_since = ws_predicted.pose_time;
+		effects = (f <= threshold);
 		// QuakeC's = binds tighter than &&: without the outer parentheses
-		// these would assign (f <= threshold) alone.
-		frame_may_sound = ((f <= threshold) && (f > last_sound_frame));
-		frame_may_projectile = ((f <= threshold) && (f > last_projectile_frame));
+		// these would assign effects alone.
+		frame_may_sound = (effects && (f > last_sound_frame));
+		frame_may_projectile = (effects && (f > last_projectile_frame));
 
 		/*
 		 * The hook goes round the weapon as it does on the server: what it does
@@ -960,7 +971,7 @@ void WeaponState_Replay(void)
 		 * clock the command starts with lands before all of that, and its
 		 * explosion is shown with what the command before it has to show.
 		 */
-		Hook_SetFrame(f, f <= threshold);
+		Hook_SetFrame(f, effects);
 		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
 		// on the clock the command ends with, which the weapon is yet to move on to
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
@@ -979,7 +990,7 @@ void WeaponState_Replay(void)
 		WeaponState_HookFinished(Hook_PostMove(WeaponState_HookInHand(),
 		                                       ws_predicted.client_time));
 
-		if (WeaponState_HookInHand() && Hook_Predictable())
+		if (replay_hook && WeaponState_HookInHand())
 			WeaponState_Pose(Hook_ViewFrame());
 
 		WeaponState_StepPose(was_weapon, was_frame, was_since);
