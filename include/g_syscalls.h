@@ -153,6 +153,7 @@ int trap_SetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_
 int trap_GetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size);
 void trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to);
 void trap_SkipEntityPhysics(intptr_t edn);
+intptr_t trap_PostThinkPerCommand(intptr_t on);
 
 // Checks for server support before call
 void ExtFieldSetAlpha(gedict_t *ed, float alpha);

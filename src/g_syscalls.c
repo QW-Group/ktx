@@ -552,3 +552,8 @@ void trap_SkipEntityPhysics(intptr_t edn)
 {
 	syscall(G_SKIPENTITYPHYSICS, edn);
 }
+
+intptr_t trap_PostThinkPerCommand(intptr_t on)
+{
+	return syscall(G_POSTTHINKPERCOMMAND, on);
+}

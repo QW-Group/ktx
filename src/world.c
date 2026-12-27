@@ -1381,6 +1381,13 @@ void SettleAntilag(void)
 		antilag_mode = 2;
 	}
 #endif
+
+	// The client predicts its weapons command by command. When a packet brings
+	// several, because one was lost or the client sends fewer, fire them so too.
+	if (HAVEEXTENSION(G_POSTTHINKPERCOMMAND))
+	{
+		trap_PostThinkPerCommand(antilag_mode == 1);
+	}
 }
 
 // Whether this map runs with KTX's own antilag.

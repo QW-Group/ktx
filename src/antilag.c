@@ -346,17 +346,21 @@ void antilag_log(gedict_t *e, antilag_t *antilag)
 		return;
 	}
 
-	// stop extremely fast logging
-	if (g_globalvars.time - antilag->rewind_time[antilag->rewind_seek] < 0.01)
+	// one packet can bring several commands: where the last of them ends counts
+	if (g_globalvars.time != antilag->rewind_time[antilag->rewind_seek])
 	{
-		return;
-	}
+		// stop extremely fast logging
+		if (g_globalvars.time - antilag->rewind_time[antilag->rewind_seek] < 0.01)
+		{
+			return;
+		}
 
-	antilag->rewind_seek++;
+		antilag->rewind_seek++;
 
-	if (antilag->rewind_seek >= ANTILAG_MAXSTATES)
-	{
-		antilag->rewind_seek = 0;
+		if (antilag->rewind_seek >= ANTILAG_MAXSTATES)
+		{
+			antilag->rewind_seek = 0;
+		}
 	}
 
 	VectorCopy(e->s.v.origin, antilag->rewind_origin[antilag->rewind_seek]);
