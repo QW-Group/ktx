@@ -503,7 +503,7 @@ void Knock_Shot(float widx, float a, float frame, float fire, float predflags)
 	float hits;
 
 	// A grenade's is found from the server's own, which comes long before its fuse runs out.
-	if (!knock_on || Weapon_ItemFlag(widx) != IT_ROCKET_LAUNCHER)
+	if (!knock_on || widx != WEAPON_ROCKET_LAUNCHER)
 		return;
 
 	// nothing lands on a player the replay could not move; see Knock_Land

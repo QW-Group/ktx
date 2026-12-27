@@ -808,6 +808,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 {
 	entity proj;
 	vector org, vel;
+	string mdl;
 
 	if (!autocvar_cl_predict_projectiles)
 		return TRUE;
@@ -820,14 +821,16 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	if (!ping)
 		return FALSE;
 
-	if (weapons[widx].anim[a].proj_model == "")
+	mdl = weapons[widx].anim[a].proj_model;
+
+	if (mdl == "")
 		return FALSE;
 
 	org = Projectile_Muzzle(widx, a, predflags, Pred_OriginForFrame(frame));
 	vel = Projectile_LaunchVelocity(widx, a, predflags);
 
 	proj = spawn();
-	setmodel(proj, weapons[widx].anim[a].proj_model);
+	setmodel(proj, mdl);
 	Projectile_TraceSkipNetwork(proj);
 	proj.drawmask = MASK_ENGINE;
 	proj.predraw = Projectile_Predraw;
@@ -872,8 +875,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	proj.trail_org = org;
 
 	if (autocvar_cl_predict_debug)
-		print(sprintf("proj: predicted %s on frame %g\n",
-		               weapons[widx].anim[a].proj_model, frame));
+		print(sprintf("proj: predicted %s on frame %g\n", mdl, frame));
 
 	return TRUE;
 }

@@ -177,7 +177,7 @@ static void WeaponState_NoteGeneration(float generation)
  */
 static void WeaponState_RecoverAxeChain(void)
 {
-	if (Weapon_ItemFlag(ws_server.weapon_index) != IT_AXE)
+	if (ws_server.weapon_index != WEAPON_AXE)
 		return;
 
 	if (ws_server.frame >= 5
@@ -272,26 +272,26 @@ static float WeaponState_CanSelect(float idx)
 }
 
 // The order impulse 10 goes through the weapons in, and 12 the other way.
-static float	cycle_items[] =
+static float	cycle_weapons[] =
 {
-	IT_AXE, IT_HOOK, IT_SHOTGUN, IT_SUPER_SHOTGUN, IT_NAILGUN,
-	IT_SUPER_NAILGUN, IT_GRENADE_LAUNCHER, IT_ROCKET_LAUNCHER, IT_LIGHTNING
+	WEAPON_AXE, WEAPON_HOOK, WEAPON_SHOTGUN, WEAPON_SUPER_SHOTGUN, WEAPON_NAILGUN,
+	WEAPON_SUPER_NAILGUN, WEAPON_GRENADE_LAUNCHER, WEAPON_ROCKET_LAUNCHER, WEAPON_LIGHTNING
 };
 
 // The first weapon that way round that could be switched to, or 0 with none.
 static float WeaponState_Cycle(float step)
 {
-	float count = cycle_items.length;
-	float item = Weapon_ItemFlag(ws_predicted.weapon_index);
+	float count = cycle_weapons.length;
 	float at = 0, idx;
 
 	for (float i = 1; i < count; i++)
 	{
-		if (cycle_items[i] == item)
+		if (cycle_weapons[i] == ws_predicted.weapon_index)
 			at = i;
 	}
 
-	if (cycle_items[at] != item)
+	// none in hand, or one the cycle does not have
+	if (cycle_weapons[at] != ws_predicted.weapon_index)
 		return 0;
 
 	// all the way round, as the server does, to the one in hand
@@ -303,7 +303,7 @@ static float WeaponState_Cycle(float step)
 		if (at < 0)
 			at = count - 1;
 
-		idx = Weapon_ForItem(cycle_items[at]);
+		idx = cycle_weapons[at];
 
 		if (WeaponState_CanSelect(idx))
 			return idx;
@@ -328,12 +328,12 @@ static void WeaponState_HookFinished(float finished)
 
 static float WeaponState_HookInHand(void)
 {
-	return Weapon_ItemFlag(ws_predicted.weapon_index) == IT_HOOK;
+	return ws_predicted.weapon_index == WEAPON_HOOK;
 }
 
 static float WeaponState_Switch(float impulse)
 {
-	float idx, hook;
+	float idx;
 
 	idx = Weapon_ForImpulse(impulse);
 
@@ -354,15 +354,12 @@ static float WeaponState_Switch(float impulse)
 		idx = WeaponState_Cycle(-1);
 	}
 	// In CTF, choosing the axe with the axe in hand chooses the hook.
-	else if (idx && weapons[idx].itemflag == IT_AXE
-		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_AXE)
+	else if (idx == WEAPON_AXE && ws_predicted.weapon_index == WEAPON_AXE)
 	{
-		hook = Weapon_ForItem(IT_HOOK);
-
-		if (hook && WeaponState_CanSelect(hook))
-			idx = hook;
+		if (WeaponState_CanSelect(WEAPON_HOOK))
+			idx = WEAPON_HOOK;
 	}
-	else if (idx && weapons[idx].itemflag == IT_HOOK && !WeaponState_HookInHand())
+	else if (idx == WEAPON_HOOK && !WeaponState_HookInHand())
 	{
 		// Asking for the hook by name with another weapon in hand calls back
 		// one that is out, before the server looks at whether it is carried.
@@ -376,7 +373,7 @@ static float WeaponState_Switch(float impulse)
 		return SWITCH_UNRESOLVED;
 
 	if (ws_predicted.weapon_index != idx
-		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+		&& ws_predicted.weapon_index == WEAPON_LIGHTNING)
 	{
 		WeaponState_ResetLightning();
 	}
@@ -396,14 +393,13 @@ static float WeaponState_Switch(float impulse)
  */
 static void WeaponState_PlaySounds(float idx, float a)
 {
-	anim_t anim = weapons[idx].anim[a];
-	float flags = anim.flags;
+	float flags = weapons[idx].anim[a].flags;
 	float chan = (flags & ANIM_SOUNDAUTO) ? CHAN_AUTO : CHAN_WEAPON;
 
 	if ((flags & ANIM_LTIME) && ws_predicted.client_time < lg_twidth)
 		return;
 
-	Sound_PlayPredictedWeapon(anim.sound, chan, idx);
+	Sound_PlayPredictedWeapon(weapons[idx].anim[a].sound, chan, idx);
 
 	if (flags & ANIM_SOUND2)
 	{
@@ -415,13 +411,15 @@ static void WeaponState_PlaySounds(float idx, float a)
 		{
 			if (ws_predicted.client_time >= lg_twidth)
 			{
-				Sound_PlayPredictedWeapon(anim.sound2, CHAN_WEAPON, idx);
+				Sound_PlayPredictedWeapon(weapons[idx].anim[a].sound2,
+				                          CHAN_WEAPON, idx);
 				lg_twidth = ws_predicted.client_time + LG_SOUND_WINDOW;
 			}
 		}
 		else
 		{
-			Sound_PlayPredictedWeapon(anim.sound2, CHAN_WEAPON, idx);
+			Sound_PlayPredictedWeapon(weapons[idx].anim[a].sound2,
+			                          CHAN_WEAPON, idx);
 		}
 	}
 
@@ -452,8 +450,7 @@ static float WeaponState_SameShot(float clock, string what)
 // played them for: replay walks the same frames again every time we draw.
 static void WeaponState_PlayEffects(float idx, float a)
 {
-	anim_t anim = weapons[idx].anim[a];
-	float flags = anim.flags;
+	float flags = weapons[idx].anim[a].flags;
 	float drawn;
 
 	if (frame_may_sound && (flags & ANIM_SOUND))
@@ -511,38 +508,30 @@ static void WeaponState_PlayEffects(float idx, float a)
  */
 static float WeaponState_FiredAs(float idx, float flags)
 {
-	float item = weapons[idx].itemflag;
-	float nails, nailgun;
+	float nails;
 
 	if (!(flags & ANIM_PROJECTILE))
 		return idx;
-	if (item != IT_NAILGUN && item != IT_SUPER_NAILGUN)
+	if (idx != WEAPON_NAILGUN && idx != WEAPON_SUPER_NAILGUN)
 		return idx;
 
 	nails = ws_predicted.ammo[AMMO_NAILS] - ws_predicted.nails_spent;
 
-	if (item == IT_SUPER_NAILGUN && nails >= 2)
+	if (idx == WEAPON_SUPER_NAILGUN && nails >= 2)
 	{
 		ws_predicted.nails_spent += 2;
 		return idx;
 	}
 
+	// the nailgun's shot, whichever of the two is in hand
 	ws_predicted.nails_spent += 1;
-
-	if (item == IT_SUPER_NAILGUN)
-	{
-		nailgun = Weapon_ForItem(IT_NAILGUN);
-
-		if (nailgun)
-			return nailgun;
-	}
-
-	return idx;
+	return WEAPON_NAILGUN;
 }
 
 static void WeaponState_Enter(float a, float buttons)
 {
 	float idx = ws_predicted.weapon_index;
+	float flags, frame, alt, len;
 
 	if (a < 0 || a >= weapons[idx].anim_count)
 	{
@@ -550,15 +539,16 @@ static void WeaponState_Enter(float a, float buttons)
 		return;
 	}
 
-	anim_t anim = weapons[idx].anim[a];
-	float flags = anim.flags;
+	flags = weapons[idx].anim[a].flags;
 
 	// The idle state ends the animation.
 	if (a == 0 && (flags & ANIM_DEFAULT))
 	{
+		frame = weapons[idx].anim[a].frame;
+
 		WeaponState_Unschedule();
-		if (anim.frame >= 0)
-			WeaponState_Pose(anim.frame);
+		if (frame >= 0)
+			WeaponState_Pose(frame);
 		return;
 	}
 
@@ -574,9 +564,11 @@ static void WeaponState_Enter(float a, float buttons)
 		 * weapon has an idle state to fall back to. Lightning's state 0 is an
 		 * attack entry rather than an idle one, so it stops in the idle frame.
 		 */
-		if (weapons[idx].anim[anim.alt].flags & ANIM_DEFAULT)
+		alt = weapons[idx].anim[a].alt;
+
+		if (weapons[idx].anim[alt].flags & ANIM_DEFAULT)
 		{
-			WeaponState_Enter(anim.alt, buttons);
+			WeaponState_Enter(alt, buttons);
 		}
 		else
 		{
@@ -588,21 +580,22 @@ static void WeaponState_Enter(float a, float buttons)
 
 	WeaponState_PlayEffects(WeaponState_FiredAs(idx, flags), a);
 
-	WeaponState_SetFrame(anim.frame);
+	WeaponState_SetFrame(weapons[idx].anim[a].frame);
 
 	if (flags & ANIM_ATTACK)
 	{
-		if (weapons[idx].itemflag == IT_LIGHTNING)
+		if (idx == WEAPON_LIGHTNING)
 			ws_predicted.attack_finished = ws_predicted.client_time + LG_ATTACK_TIME;
 		else
 			ws_predicted.attack_finished = ws_predicted.client_time
 				+ Weapon_AttackTime(idx, ws_predicted.predflags);
 	}
 
-	ws_predicted.client_thinkindex = anim.next;
+	ws_predicted.client_thinkindex = weapons[idx].anim[a].next;
+	len = weapons[idx].anim[a].len;
 
-	if (anim.len)
-		ws_predicted.client_nextthink = ws_predicted.client_time + anim.len;
+	if (len)
+		ws_predicted.client_nextthink = ws_predicted.client_time + len;
 	else
 		ws_predicted.client_nextthink = 0;
 }
@@ -617,9 +610,9 @@ static void WeaponState_Think(float buttons)
 
 	if (!ws_predicted.client_nextthink)
 		return;
-	if (a < 0 || a >= weapons[idx].anim_count)
-		return;
 	if (ws_predicted.client_time < ws_predicted.client_nextthink)
+		return;
+	if (a < 0 || a >= weapons[idx].anim_count)
 		return;
 
 	// The transition happens at its scheduled time, not at the end of the frame
@@ -668,7 +661,7 @@ static float WeaponState_AxeEntry(void)
 static void WeaponState_Attack(float buttons)
 {
 	float idx = ws_predicted.weapon_index;
-	anim_t entry = weapons[idx].anim[0];
+	float flags;
 
 	if (ws_predicted.client_time < ws_predicted.attack_finished)
 		return;
@@ -678,7 +671,7 @@ static void WeaponState_Attack(float buttons)
 	// The hook has no states. Held down it attacks ten times a second, and
 	// only the first of those throws it. A hook we do not predict is not thrown
 	// here, but holds up a switch all the same.
-	if (weapons[idx].itemflag == IT_HOOK)
+	if (idx == WEAPON_HOOK)
 	{
 		ws_predicted.attack_finished = ws_predicted.client_time + HOOK_ATTACK_TIME;
 
@@ -691,20 +684,22 @@ static void WeaponState_Attack(float buttons)
 	// State 0 is where every weapon is entered: the idle state it returns to
 	// between shots, and the one it fires from. Not being an attack entry means
 	// this weapon does not fire at all.
-	if (!(entry.flags & ANIM_ATTACK))
+	flags = weapons[idx].anim[0].flags;
+
+	if (!(flags & ANIM_ATTACK))
 		return;
 
 	// Lightning has no idle state, so firing starts at state 0 itself.
-	if (!(entry.flags & ANIM_DEFAULT))
+	if (!(flags & ANIM_DEFAULT))
 	{
 		WeaponState_Enter(0, buttons);
 		return;
 	}
 
-	if (weapons[idx].itemflag == IT_AXE)
+	if (idx == WEAPON_AXE)
 		WeaponState_Enter(WeaponState_AxeEntry(), buttons);
 	else
-		WeaponState_Enter(entry.next, buttons);
+		WeaponState_Enter(weapons[idx].anim[0].next, buttons);
 
 	ws_predicted.attack_finished = ws_predicted.client_time
 		+ Weapon_AttackTime(idx, ws_predicted.predflags);
@@ -1041,7 +1036,7 @@ static float WeaponState_Visible(void)
 		return FALSE;
 	if (!Pred_ServerAllows(ws_server.predflags))
 		return FALSE;
-	if (Weapon_ItemFlag(shown_weapon) == IT_HOOK && !Hook_Predictable())
+	if (shown_weapon == WEAPON_HOOK && !Hook_Predictable())
 		return FALSE;
 	if (!cvar("r_drawviewmodel"))
 		return FALSE;
