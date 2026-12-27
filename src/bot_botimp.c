@@ -276,6 +276,12 @@ qbool SetAttributesBasedOnSkill(int skill)
 		setSkillAttributes(skill, aimskill);
 	}
 
+	// challenge bots are the same on every server
+	if (challenge_enabled())
+	{
+		return false;
+	}
+
 	// Customise
 	{
 		char buf[1024 * 4];
