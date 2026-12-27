@@ -41,6 +41,20 @@ static float	turned;			// the server's count that the view has been turned up to
 static float	replay_count;	// the count as far as the replay has got
 
 /*
+ * Every command replayed asks whether it has left the player in a teleporter,
+ * and nearly every time they are nowhere near one. So a look through them all
+ * that finds none also keeps how far off the nearest is: clear_gap from
+ * clear_org, along the axis it is furthest off on, which is no further than it
+ * is in a straight line. A player nearer than that to clear_org is in none of
+ * them, and the look is not taken again until they are not.
+ */
+const float TELEPORT_FAR		= 1000000;	// further than any map goes
+const float TELEPORT_CLEAR_SLOP	= 1;		// more than the sums can be out by
+
+static vector	clear_org;
+static float	clear_gap;		// 0 while nothing is known, as when the server tells of one
+
+/*
  * The engine takes the angles for a frame's view before the replay runs, so
  * the frame the view is turned on is drawn facing the way out by hand.
  */
@@ -72,6 +86,7 @@ void Teleport_Parse(float isnew)
 	self.tele_exit = Read_Floats();
 	self.tele_angles = Read_Floats();
 	self.is_teleporter = TRUE;
+	clear_gap = 0;
 }
 
 // Whether count a is further on than count b; the server sends them as bytes.
@@ -85,16 +100,29 @@ static float Teleport_Ahead(float a, float b)
 // The teleporter that takes a player whose origin this is, or world.
 static entity Teleport_At(vector org)
 {
+	float nearest = TELEPORT_FAR;
+	vector under, over;
+	float gap;
+
+	if (vlen(org - clear_org) < clear_gap)
+		return world;
+
 	for (entity t = world; (t = findfloat(t, is_teleporter, TRUE)); )
 	{
-		if (org_x < t.tele_lo_x || org_y < t.tele_lo_y || org_z < t.tele_lo_z)
-			continue;
+		// how far outside its box they are, along the axis that is the most
+		under = t.tele_lo - org;
+		over = org - t.tele_hi;
+		gap = max(under_x, under_y, under_z, over_x, over_y, over_z);
 
-		if (org_x > t.tele_hi_x || org_y > t.tele_hi_y || org_z > t.tele_hi_z)
-			continue;
+		if (gap <= 0)
+			return t;
 
-		return t;
+		if (gap < nearest)
+			nearest = gap;
 	}
+
+	clear_org = org;
+	clear_gap = nearest - TELEPORT_CLEAR_SLOP;
 
 	return world;
 }
