@@ -701,6 +701,8 @@ static qbool G_InitExtensions(void)
 		{"railtrail",			G_RAILTRAIL},
 					{"SkipEntityPhysics", G_SKIPENTITYPHYSICS},
 		{"map_global",			G_MAPGLOBAL},
+		{"runstandardplayerphysics",	G_RUNSTANDARDPLAYERPHYSICS},
+		{"EnableRunClientCommand",	G_ENABLERUNCLIENTCOMMAND},
 	};
 	int i;
 	for (i = 0; i < sizeof(exttraps)/sizeof(exttraps[0]); i++)

@@ -123,3 +123,5 @@ equ		trap_SetSendNeeded     -269
 equ		trap_railtrail         -270
 equ		trap_SkipEntityPhysics -271
 equ		trap_MapGlobal         -272
+equ		trap_runstandardplayerphysics -273
+equ		trap_EnableRunClientCommand -274
