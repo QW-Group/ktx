@@ -45,6 +45,7 @@ const float TELEPORT_HOLD_NEAR	= 16;
 const float TELEPORT_HOLD_TIME	= 0.1;
 
 static float	hold_until;
+static float	hold_frame;		// the command that took them
 static float	turned;			// the server's count that the view has been turned up to
 static float	replay_count;	// the count as far as the replay has got
 
@@ -207,9 +208,11 @@ void Teleport_ReplayBegin(float count)
  * News of the server that has them a few units further back can leave the
  * command that took them just short of the teleporter, and the next one takes
  * them: they would be back at the way in for a frame, and out again. So for a
- * moment the one shown last takes them from a little further off.
+ * moment the one shown last takes them from a little further off: with the
+ * command that took them and those after it, as an earlier one would have them
+ * out before their time, and further on than they were shown.
  */
-float Teleport_Take(entity e)
+float Teleport_Take(entity e, float frame)
 {
 	vector from = e.origin;
 	entity t;
@@ -218,7 +221,7 @@ float Teleport_Take(entity e)
 	if (!autocvar_cl_predict_teleport)
 		return FALSE;
 
-	if (Teleport_Ahead(turned, replay_count) && cltime < hold_until)
+	if (Teleport_Ahead(turned, replay_count) && cltime < hold_until && frame >= hold_frame)
 		near = TELEPORT_HOLD_NEAR;
 
 	t = Teleport_At(is_teleporter, from, near);
@@ -237,6 +240,7 @@ float Teleport_Take(entity e)
 	{
 		turned = replay_count;
 		hold_until = cltime + TELEPORT_HOLD_TIME;
+		hold_frame = frame;
 		Teleport_Turn(t.tele_angles);
 		Teleport_Show(from, t.tele_exit);
 
