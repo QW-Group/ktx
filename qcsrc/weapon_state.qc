@@ -298,12 +298,13 @@ static float WeaponState_Switch(float impulse)
 	if (!WeaponState_CanSelect(idx))
 		return SWITCH_UNRESOLVED;
 
-	if (ws_predicted.weapon_index == idx)
-		return SWITCH_APPLIED;
-
-	if (Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+	if (ws_predicted.weapon_index != idx
+		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+	{
 		WeaponState_ResetLightning();
+	}
 
+	// The weapon in hand too: the server ends its animation when it is chosen again.
 	ws_predicted.weapon_index = idx;
 	WeaponState_Unschedule();
 	ws_predicted.frame = 0;
