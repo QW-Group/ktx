@@ -67,9 +67,9 @@ static float	sim_released;	// the server's FL_JUMPRELEASED, which a jump out of 
 static float	footing_frame;	// the newest command whose jump or landing has been heard
 
 /*
- * For a moment after a spawn the server discards a jump: it takes from the
- * player the speed the jump is about to give them; see PlayerJump. It counts
- * that moment on the weapon clock, which the weapon's state brings: what the
+ * For a moment after a spawn the server discards a jump: it sets the player a
+ * speed that its physics does not jump from; see PlayerJump. It counts that
+ * moment on the weapon clock, which the weapon's state brings: what the
  * clock stood at as a command ended, and as the player last spawned. The
  * replay takes the clock on from there over its commands, and holds the time
  * since the spawn against the moment as the weapon does; see WeaponState_Step.
@@ -589,9 +589,12 @@ void Move_Step(float frame)
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
 		jumps = Move_Jumps(guarded);
 
-		// a jump the server discards: the 270 it adds leaves them with no speed upwards
+		// a jump the server discards: its physics takes this speed as a jump already held
 		if (guarded && (input_buttons & BUTTON_JUMP))
+		{
 			sim.velocity_z = -270;
+			sim.pmove_flags |= PMF_JUMP_HELD;
+		}
 
 		runstandardplayerphysics(sim);
 
