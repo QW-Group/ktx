@@ -704,7 +704,7 @@ static void WeaponState_Step(void)
 
 	if (!player_playable)
 	{
-		// Dead or spectating: the weapon clock does not advance at all.
+		// Dead or spectating: nothing is fired, and the next state brings the clock.
 		ws_predicted.impulse = 0;
 		ws_predicted.attack_finished = ws_predicted.client_time + ATTACK_HOLDOFF;
 		return;
