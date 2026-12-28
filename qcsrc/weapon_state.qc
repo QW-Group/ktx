@@ -651,11 +651,15 @@ static void WeaponState_Attack(float buttons)
 		return;
 
 	// The hook has no states. Held down it attacks ten times a second, and
-	// only the first of those throws it.
+	// only the first of those throws it. A hook we do not predict is not thrown
+	// here, but holds up a switch all the same.
 	if (weapons[idx].itemflag == IT_HOOK)
 	{
 		ws_predicted.attack_finished = ws_predicted.client_time + HOOK_ATTACK_TIME;
-		WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
+
+		if (Hook_Predictable())
+			WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
+
 		return;
 	}
 
@@ -689,11 +693,9 @@ static void WeaponState_Step(void)
 {
 	/*
 	 * The server has switched prediction off, usually because the round has not
-	 * started, or the hook is in hand and is not one we predict. Keep the clock
-	 * moving and hold the weapon closed.
+	 * started. Keep the clock moving and hold the weapon closed.
 	 */
-	if (!Pred_ServerAllows(ws_predicted.predflags)
-		|| (WeaponState_HookInHand() && !Hook_Predictable()))
+	if (!Pred_ServerAllows(ws_predicted.predflags))
 	{
 		ws_predicted.client_time += input_timelength;
 		ws_predicted.impulse = 0;
