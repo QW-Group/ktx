@@ -63,6 +63,7 @@ static float	sim_teleported;	// the command just replayed left them in a telepor
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
 static float	sim_last_vz;	// their speed upwards as the command before left it; see Move_Footing
 static float	sim_wet;		// ... and whether it left their feet in water, slime or lava
+static float	sim_released;	// the server's FL_JUMPRELEASED, which a jump out of water does not clear
 static float	footing_frame;	// the newest command whose jump or landing has been heard
 
 /*
@@ -297,6 +298,15 @@ static float Move_Feet(void)
 	return pointcontents(sim.origin + [0, 0, sim.mins_z + 1]);
 }
 
+// Whether they are in it to the waist, asked where the server's physics asks it.
+static float Move_Swimming(void)
+{
+	if (Move_Feet() > CONTENT_WATER)
+		return FALSE;
+
+	return pointcontents(sim.origin + [0, 0, (sim.mins_z + sim.maxs_z) * 0.5]) <= CONTENT_WATER;
+}
+
 /*
  * The replay has the player after this command. If it is the one that was
  * kept, what they differ by from where the last replay had them is set aside
@@ -414,6 +424,7 @@ void Move_ReplayBegin(float frame)
 	sim.velocity = base_vel;
 	sim.flags = (base_flags & MOVEINFO_ONGROUND) ? FL_ONGROUND : 0;
 	sim.pmove_flags = (base_flags & MOVEINFO_JUMPHELD) ? PMF_JUMP_HELD : 0;
+	sim_released = !(base_flags & MOVEINFO_JUMPHELD);
 	sim_clock = clock_time;
 	sim_spawn = (clock_frame == frame) ? clock_spawn : clock_time - 1;
 	// one who stands was not falling, whatever has pushed them down since
@@ -534,6 +545,34 @@ static void Move_Footing(float frame, float jumped)
 }
 
 /*
+ * Whether the server makes the sound of a jump on this command. It decides
+ * before it moves the player, from what the command before left; see PlayerJump.
+ */
+static float Move_Jumps(float guarded)
+{
+	if (!(input_buttons & BUTTON_JUMP))
+	{
+		sim_released = TRUE;
+		return FALSE;
+	}
+
+	if (guarded)
+	{
+		sim_released = FALSE;
+		return FALSE;
+	}
+
+	if (!sim_released || !(sim.flags & FL_ONGROUND))
+		return FALSE;
+
+	if (Move_Swimming())
+		return FALSE;
+
+	sim_released = FALSE;
+	return TRUE;
+}
+
+/*
  * The player's movement over this command, which the input_* globals hold. One
  * the server will see as it is here takes them through a teleporter it leaves
  * them in; the one still being put together may yet end somewhere else.
@@ -544,11 +583,11 @@ void Move_Step(float frame)
 
 	if (sim_running)
 	{
-		float held = sim.pmove_flags & PMF_JUMP_HELD;
-		float guarded;
+		float guarded, jumps;
 
 		sim_clock += input_timelength;
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
+		jumps = Move_Jumps(guarded);
 
 		// a jump the server discards: the 270 it adds leaves them with no speed upwards
 		if (guarded && (input_buttons & BUTTON_JUMP))
@@ -566,9 +605,8 @@ void Move_Step(float frame)
 			smooth_off = '0 0 0';
 		}
 
-		// a jump the server discards makes no sound there either
 		if (frame < clientcommandframe)
-			Move_Footing(frame, !guarded && !held && (sim.pmove_flags & PMF_JUMP_HELD));
+			Move_Footing(frame, jumps);
 
 		smooth_span += input_timelength;
 		Move_SmoothAt(frame);
