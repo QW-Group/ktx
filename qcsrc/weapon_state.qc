@@ -306,7 +306,7 @@ static float WeaponState_Switch(float impulse)
 
 	ws_predicted.weapon_index = idx;
 	WeaponState_Unschedule();
-	ws_predicted.frame = max(0, weapons[idx].anim[0].frame);
+	ws_predicted.frame = 0;
 	return SWITCH_APPLIED;
 }
 
