@@ -501,9 +501,9 @@ static void Move_Note(float frame)
  * one takes the channel from an earlier.
  *
  * The server holds a landing against the speed the command before left the
- * player with, and one that is heard leaves them with none; see CheckLand. It
- * holds what their feet are in against what that command left them in; see
- * WaterMove.
+ * player with, and one that is heard leaves them with none upwards; see
+ * CheckLand. It holds what their feet are in against what that command left
+ * them in; see WaterMove.
  */
 static void Move_Footing(float frame, float jumped)
 {
@@ -524,6 +524,10 @@ static void Move_Footing(float frame, float jumped)
 		if (landed)
 			MoveSound_Land(sim_last_vz, feet);
 	}
+
+	// uphill, or a jump on the next command would add to it; a speed downwards stays
+	if (landed && sim.velocity_z > 0)
+		sim.velocity_z = 0;
 
 	sim_last_vz = landed ? 0 : sim.velocity_z;
 	sim_wet = wet;
