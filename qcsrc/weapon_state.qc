@@ -269,12 +269,15 @@ static float WeaponState_Switch(float impulse)
 {
 	float idx, hook;
 
-	// The server refuses to switch until the current animation finishes, and
-	// remembers the impulse until then.
-	if (ws_predicted.client_time < ws_predicted.attack_finished)
-		return SWITCH_BLOCKED;
-
 	idx = Weapon_ForImpulse(impulse);
+
+	// The server refuses to switch until the current animation finishes, and
+	// remembers the impulse until then. The hook asked for by name does not wait.
+	if (ws_predicted.client_time < ws_predicted.attack_finished
+		&& impulse != IMPULSE_HOOK)
+	{
+		return SWITCH_BLOCKED;
+	}
 
 	// In CTF, choosing the axe with the axe in hand chooses the hook.
 	if (idx && weapons[idx].itemflag == IT_AXE
