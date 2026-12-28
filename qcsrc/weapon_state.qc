@@ -494,7 +494,7 @@ static void WeaponState_Enter(float a, float buttons)
 		/*
 		 * Every state in the table leaves .alt at 0, so this asks whether this
 		 * weapon has an idle state to fall back to. Lightning's state 0 is an
-		 * attack entry rather than an idle one, so it simply stops.
+		 * attack entry rather than an idle one, so it stops in the idle frame.
 		 */
 		if (weapons[idx].anim[anim.alt].flags & ANIM_DEFAULT)
 		{
@@ -503,6 +503,7 @@ static void WeaponState_Enter(float a, float buttons)
 		else
 		{
 			WeaponState_Unschedule();
+			ws_predicted.frame = 0;
 		}
 		return;
 	}
