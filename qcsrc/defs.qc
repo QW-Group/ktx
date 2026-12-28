@@ -135,6 +135,8 @@ const float DEFAULT_GRAVITY		= 800;
 const float BUTTON_ATTACK	= 1;
 const float BUTTON_JUMP		= 2;
 
+const float IMPULSE_CYCLE		= 10;	// the next weapon
+const float IMPULSE_CYCLE_BACK	= 12;	// the previous one
 const float IMPULSE_HOOK		= 22;
 
 // runstandardplayerphysics keeps the engine's jump_held in this .pmove_flags bit

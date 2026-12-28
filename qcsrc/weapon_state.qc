@@ -246,6 +246,47 @@ static float WeaponState_CanSelect(float idx)
 	return WeaponState_Ammo(weapons[idx].ammo) >= weapons[idx].ammo_min;
 }
 
+// The order impulse 10 goes through the weapons in, and 12 the other way.
+static float	cycle_items[] =
+{
+	IT_AXE, IT_HOOK, IT_SHOTGUN, IT_SUPER_SHOTGUN, IT_NAILGUN,
+	IT_SUPER_NAILGUN, IT_GRENADE_LAUNCHER, IT_ROCKET_LAUNCHER, IT_LIGHTNING
+};
+
+// The first weapon that way round that could be switched to, or 0 with none.
+static float WeaponState_Cycle(float step)
+{
+	float count = cycle_items.length;
+	float item = Weapon_ItemFlag(ws_predicted.weapon_index);
+	float at = 0, idx;
+
+	for (float i = 1; i < count; i++)
+	{
+		if (cycle_items[i] == item)
+			at = i;
+	}
+
+	if (cycle_items[at] != item)
+		return 0;
+
+	// all the way round, as the server does, to the one in hand
+	for (float i = 0; i < count; i++)
+	{
+		at += step;
+		if (at >= count)
+			at = 0;
+		if (at < 0)
+			at = count - 1;
+
+		idx = Weapon_ForItem(cycle_items[at]);
+
+		if (WeaponState_CanSelect(idx))
+			return idx;
+	}
+
+	return 0;
+}
+
 enum
 {
 	SWITCH_APPLIED,
@@ -279,8 +320,16 @@ static float WeaponState_Switch(float impulse)
 		return SWITCH_BLOCKED;
 	}
 
+	if (impulse == IMPULSE_CYCLE)
+	{
+		idx = WeaponState_Cycle(1);
+	}
+	else if (impulse == IMPULSE_CYCLE_BACK)
+	{
+		idx = WeaponState_Cycle(-1);
+	}
 	// In CTF, choosing the axe with the axe in hand chooses the hook.
-	if (idx && weapons[idx].itemflag == IT_AXE
+	else if (idx && weapons[idx].itemflag == IT_AXE
 		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_AXE)
 	{
 		hook = Weapon_ForItem(IT_HOOK);
