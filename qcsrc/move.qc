@@ -687,13 +687,13 @@ void Move_ReplayAlone(void)
 
 	for (float f = base_frame + 1; f < clientcommandframe; f++)
 	{
-		if (!getinputstate(f))
+		if (!Pred_InputState(f))
 			break;
 
 		Move_Step(f);
 	}
 
-	if (getinputstate(clientcommandframe))
+	if (Pred_InputState(clientcommandframe))
 		Move_Step(clientcommandframe);
 
 	Move_ReplayEnd();

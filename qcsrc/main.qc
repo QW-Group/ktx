@@ -181,6 +181,15 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 	renderscene();
 }
 
+// The server sets the player's view. Returning false leaves that to the engine.
+float CSQC_Parse_SetAngles(vector angles, float isdelta)
+{
+	if (!isdelta)
+		Pred_Turned(angles);
+
+	return FALSE;
+}
+
 /*
  * The engine asks before playing any server sound. Returning true drops it,
  * which is how the server's echo of a sound we already predicted is suppressed.
