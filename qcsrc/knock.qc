@@ -114,6 +114,7 @@ static float	kick_applied[KNOCK_MAX];	// it has come due in this run
  * this alone: to look through the arrays is a function call for each read.
  */
 static float	kick_next;
+static float	kick_last;					// how many came due with the last command replayed
 
 /*
  * The explosions of the player's own shots that have been shown. Unlike the
@@ -456,6 +457,16 @@ static void Knock_Fuse(entity e, float clock)
 }
 
 /*
+ * Whether one of the player's own splashes landed before the last command the
+ * last replay got to, the one still being put together. The state that is kept
+ * is from before it; what landed earlier is in there. See Move_Keep.
+ */
+float Knock_Pending(void)
+{
+	return kick_last;
+}
+
+/*
  * A run of the replay is about to start, from the server's state, in which the
  * weapon clock is at clock. Finds the kicks the server knows of.
  */
@@ -694,6 +705,7 @@ static void Knock_Land(float i, float frame, float show)
 void Knock_Apply(float frame, float clock, float show)
 {
 	float due;
+	kick_last = 0;
 
 	if (!knock_on)
 		return;
@@ -722,6 +734,7 @@ void Knock_Apply(float frame, float clock, float show)
 		}
 
 		kick_applied[i] = TRUE;
+		kick_last++;
 		Knock_Land(i, frame, show);
 	}
 }

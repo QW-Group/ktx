@@ -322,6 +322,26 @@ entity Mover_Ridden(entity e, float ride)
 }
 
 /*
+ * Whether one is on its way, or got there so lately that the commands being
+ * replayed may have met it on the way. The replay covers under a second.
+ */
+const float MOVER_LATELY	= 1;
+
+float Mover_Moving(void)
+{
+	if (!mover_any)
+		return FALSE;
+
+	for (entity e = world; (e = findfloat(e, is_mover, TRUE)); )
+	{
+		if (mover_now < e.mover_t1 + MOVER_LATELY)
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+/*
  * Every mover is put where it is now before anything traces or is drawn,
  * whatever else is predicted: the server no longer moves them for us. One at
  * the end of its way is there for as long as the clock goes forward, and is
