@@ -209,6 +209,7 @@ intptr_t VISIBILITY_VISIBLE vmMain(
 			self->last_rune = "setme";
 			self->classname = ""; // at least empty classname
 			self->connect_time = g_globalvars.time;
+			self->csqc_seen = 0;
 			self->k_lastspawn = world; // set safe value
 			self->k_msgcount = g_globalvars.time;
 
