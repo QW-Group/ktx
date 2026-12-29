@@ -966,6 +966,7 @@ typedef struct gedict_s
 	float spawn_time;						// time at which player last spawned,
 											// NOTE: ->spawn_time also used in spawn() function, so we know when edict was spawned
 	float connect_time;						// time at which player connect
+	int csqc_seen;							// what CSQC_Watch() last logged: 0 nothing, 1 with CSQC, 2 without
 	float deaths;							// number of times player died
 	float efficiency;						// stores player efficiency rating
 	float friendly;							// number of times player killed teammates

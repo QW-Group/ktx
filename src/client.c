@@ -4120,6 +4120,42 @@ static qbool PlayerBeforeMove(void)
 	return true;
 }
 
+#define CSQC_GRACE 10	// seconds a client has to get its csprogs running
+
+/*
+ * Logs whether a player's client runs our csprogs, and when it stops, which is
+ * what a client does on an error in it. One without is told, once a map.
+ */
+static void CSQC_Watch(void)
+{
+	char date[64] = "";
+	int seen;
+
+	if (self->isBot || !IsAntilag1())
+		return;
+
+	seen = iKey(self, "csqcactive") ? 1 : 2;
+
+	if (seen == self->csqc_seen)
+		return;
+	if (seen == 2 && !self->csqc_seen && g_globalvars.time < self->connect_time + CSQC_GRACE)
+		return;
+
+	QVMstrftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", 0);
+	G_cprint("csqc: %s %s \"%s\" id %d map %s\n", date,
+				(seen == 1) ? "ON" : self->csqc_seen ? "LOST" : "NONE",
+				self->netname, iKey(self, "*userid"), mapname);
+
+	if (seen == 2)
+	{
+		G_sprint(self, PRINT_HIGH, "Your client runs without CSQC, so your shots are not predicted.\n"
+					"With a recent ezQuake or unezQuake type:\n"
+					"cl_pext_csqc 1; cl_download_csprogs 1; reconnect\n");
+	}
+
+	self->csqc_seen = seen;
+}
+
 ////////////////
 // GlobalParams:
 // time
@@ -4139,6 +4175,8 @@ void PlayerPreThink(void)
 	float r;
 	qbool zeroFps = false;
 	int k_socd = cvar("k_socd");
+
+	CSQC_Watch();
 
 	if (self->k_timingWarnTime)
 	{
