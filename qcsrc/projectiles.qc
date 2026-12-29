@@ -445,15 +445,17 @@ static void Projectile_EffectLight(void)
  */
 static void Projectile_RocketLight(void)
 {
-	float scale = cvar("r_rocketlight");
 	float radius = ROCKET_LIGHT_RADIUS;
 	vector colour = ROCKET_LIGHT_COLOUR;
+	float scale;
 
 	if (engine_is_ezquake)
 	{
 		trailparticles(self.trail_fx, self, self.origin, self.origin);
 		return;
 	}
+
+	scale = cvar("r_rocketlight");
 
 	if (!scale)
 		return;
@@ -468,7 +470,7 @@ static void Projectile_RocketLight(void)
 }
 
 // Where a straight-line projectile is now, carried on from its last sample.
-static vector Projectile_LinearOrigin(entity e)
+static inline vector Projectile_LinearOrigin(entity e)
 {
 	return e.s_origin + e.s_velocity * (time - e.s_time);
 }
@@ -711,45 +713,59 @@ static float Projectile_Predraw(void)
 
 	// Level 2 traces the first few frames of flight; level 1 keeps to the events
 	// worth noticing, so it stays readable while playing.
-	if (autocvar_cl_predict_debug > 1 && self.debug_count < 5)
+	if (autocvar_cl_predict_debug > 1)
 	{
-		self.debug_count++;
-		print(sprintf("proj: %s #%g at %s age %g\n",
-		              self.is_local ? "local" : "server",
-		              self.entnum, vtos(self.origin), time - self.s_time));
+		if (self.debug_count < 5)
+		{
+			self.debug_count++;
+			print(sprintf("proj: %s #%g at %s age %g\n",
+			              self.is_local ? "local" : "server",
+			              self.entnum, vtos(self.origin), time - self.s_time));
+		}
 	}
 
-	// Our own projectile starts at the eye, where drawing it only flickers, so
-	// the trail is carried along without it being drawn.
-	view_dist = vlen(self.origin - getproperty(VF_ORIGIN));
-	if (self.owner_num == player_localentnum && view_dist < TOO_CLOSE_RADIUS)
+	if (self.owner_num != player_localentnum)
 	{
-		self.trail_org = self.origin;
-		return PREDRAW_NEXT;
-	}
-
-	/*
-	 * Nor does our own projectile trail until it is some way off. Without this
-	 * program the trail starts where the server's entity is first seen, a frame
-	 * and the shooter's latency into the flight; started at the muzzle, its first
-	 * particles fill the view. Carried along until then, the trail starts out
-	 * there with nothing laid back towards the eye, wherever it was seeded. Once
-	 * started it stays so, for a grenade that bounces back.
-	 */
-	if (self.owner_num == player_localentnum && !self.trail_started)
-	{
-		self.trail_org = self.origin;
-		self.trail_started = (view_dist >= TRAIL_OWN_START);
+		Projectile_EmitTrail();
 	}
 	else
 	{
-		Projectile_EmitTrail();
+		// Our own projectile starts at the eye, where drawing it only flickers,
+		// so the trail is carried along without it being drawn.
+		view_dist = vlen(self.origin - getproperty(VF_ORIGIN));
+
+		if (view_dist < TOO_CLOSE_RADIUS)
+		{
+			self.trail_org = self.origin;
+			return PREDRAW_NEXT;
+		}
+
+		/*
+		 * Nor does our own projectile trail until it is some way off. Without
+		 * this program the trail starts where the server's entity is first seen,
+		 * a frame and the shooter's latency into the flight; started at the
+		 * muzzle, its first particles fill the view. Carried along until then,
+		 * the trail starts out there with nothing laid back towards the eye,
+		 * wherever it was seeded. Once started it stays so, for a grenade that
+		 * bounces back.
+		 */
+		if (self.trail_started)
+		{
+			Projectile_EmitTrail();
+		}
+		else
+		{
+			self.trail_org = self.origin;
+			self.trail_started = (view_dist >= TRAIL_OWN_START);
+		}
 	}
 
 	if (self.modelflags & MF_ROCKET)
 		Projectile_RocketLight();
 
-	Projectile_EffectLight();
+	// most carry none of the server's effect bits
+	if (self.sv_effects)
+		Projectile_EffectLight();
 
 	return Projectile_Draw();
 }
@@ -808,6 +824,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 {
 	entity proj;
 	vector org, vel;
+	string mdl;
 
 	if (!autocvar_cl_predict_projectiles)
 		return TRUE;
@@ -820,14 +837,16 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	if (!ping)
 		return FALSE;
 
-	if (weapons[widx].anim[a].proj_model == "")
+	mdl = weapons[widx].anim[a].proj_model;
+
+	if (mdl == "")
 		return FALSE;
 
 	org = Projectile_Muzzle(widx, a, predflags, Pred_OriginForFrame(frame));
 	vel = Projectile_LaunchVelocity(widx, a, predflags);
 
 	proj = spawn();
-	setmodel(proj, weapons[widx].anim[a].proj_model);
+	setmodel(proj, mdl);
 	Projectile_TraceSkipNetwork(proj);
 	proj.drawmask = MASK_ENGINE;
 	proj.predraw = Projectile_Predraw;
@@ -872,8 +891,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	proj.trail_org = org;
 
 	if (autocvar_cl_predict_debug)
-		print(sprintf("proj: predicted %s on frame %g\n",
-		               weapons[widx].anim[a].proj_model, frame));
+		print(sprintf("proj: predicted %s on frame %g\n", mdl, frame));
 
 	return TRUE;
 }

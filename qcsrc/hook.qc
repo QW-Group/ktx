@@ -345,6 +345,10 @@ float Hook_PostMove(float weapon_is_hook, float now)
 {
 	float finished;
 
+	// as on most commands, there is none out to fly
+	if (!(hs.flags & HOOKINFO_OUT))
+		return -1;
+
 	hook_in_flight = TRUE;
 	finished = Hook_Fly(now, weapon_is_hook);
 	hook_in_flight = FALSE;

@@ -62,6 +62,7 @@ const float KNOCK_RANGE			= 2048;		// a rocket is followed no further than this
 const float KNOCK_LATE			= 0.03;
 const float KNOCK_SLACK			= 0.05;		// a splash this long past the last replay's clock may fall in this one
 const float KNOCK_MAX			= 8;
+const float KNOCK_NEVER			= 1000000000000;	// a clock no game gets to
 
 // the explosion of a splash that kicks the player
 const float BLAST_BACK			= 8;		// the server shows a rocket's this far back along its flight
@@ -106,6 +107,12 @@ static vector	kick_org[KNOCK_MAX];		// where it goes off
 static vector	kick_show[KNOCK_MAX];		// where its explosion is shown
 static float	kick_source[KNOCK_MAX];		// KNOCK_HELD and so on
 static float	kick_applied[KNOCK_MAX];	// it has come due in this run
+/*
+ * The clock the first of those yet to come due is due by, or KNOCK_NEVER. Every
+ * command of the replay asks whether one is, and most of them are answered by
+ * this alone: to look through the arrays is a function call for each read.
+ */
+static float	kick_next;
 
 /*
  * The explosions of the player's own shots that have been shown. Unlike the
@@ -116,6 +123,7 @@ static float	blast_fired[BLAST_MAX];		// the shot, on the weapon clock
 static vector	blast_org[BLAST_MAX];		// where it was shown
 static float	blast_until[BLAST_MAX];		// it is remembered while this is ahead of cltime
 static float	blast_open[BLAST_MAX];		// the server's own for it has yet to come
+static float	blast_latest;				// the last that any of them is remembered until
 
 // ... and the explosions the server has shown that were none of those
 static vector	heard_org[BLAST_MAX];
@@ -176,6 +184,9 @@ static void Knock_Add(float fire, float due, vector org, vector show, float sour
 	kick_source[kick_count] = source;
 	kick_applied[kick_count] = FALSE;
 	kick_count++;
+
+	if (due < kick_next)
+		kick_next = due;
 }
 
 /*
@@ -190,6 +201,10 @@ static vector Knock_BlastPoint(vector org, vector vel)
 // Whether the player has seen the explosion of the shot fired at this time.
 static float Knock_Blasted(float fire)
 {
+	// none is remembered, as at most times
+	if (blast_latest <= cltime)
+		return FALSE;
+
 	for (float i = 0; i < BLAST_MAX; i++)
 	{
 		if (blast_until[i] <= cltime)
@@ -205,6 +220,7 @@ static float Knock_Blasted(float fire)
 // yet to come if open is set.
 static void Knock_BlastNote(float fire, vector org, float open)
 {
+	float until = cltime + BLAST_TTL;
 	float slot = 0;
 
 	// in place of the one forgotten first, or soonest
@@ -216,8 +232,9 @@ static void Knock_BlastNote(float fire, vector org, float open)
 
 	blast_fired[slot] = fire;
 	blast_org[slot] = org;
-	blast_until[slot] = cltime + BLAST_TTL;
+	blast_until[slot] = until;
 	blast_open[slot] = open;
+	blast_latest = max(blast_latest, until);
 }
 
 // The player's own rocket or grenade of that shot has gone off, as far as
@@ -438,6 +455,7 @@ static void Knock_Fuse(entity e, float clock)
 void Knock_ReplayBegin(float clock)
 {
 	kick_count = 0;
+	kick_next = KNOCK_NEVER;
 	knock_base_clock = clock;
 	knock_on = Knock_Enabled();
 
@@ -503,7 +521,7 @@ void Knock_Shot(float widx, float a, float frame, float fire, float predflags)
 	float hits;
 
 	// A grenade's is found from the server's own, which comes long before its fuse runs out.
-	if (!knock_on || Weapon_ItemFlag(widx) != IT_ROCKET_LAUNCHER)
+	if (!knock_on || widx != WEAPON_ROCKET_LAUNCHER)
 		return;
 
 	// nothing lands on a player the replay could not move; see Knock_Land
@@ -668,17 +686,33 @@ static void Knock_Land(float i, float frame, float show)
  */
 void Knock_Apply(float frame, float clock, float show)
 {
+	float due;
+
 	if (!knock_on)
 		return;
 
 	knock_window = clock - knock_base_clock;
 
+	// none is due yet, as on most commands; see kick_next
+	if (clock < kick_next)
+		return;
+
+	kick_next = KNOCK_NEVER;
+
 	for (float i = 0; i < kick_count; i++)
 	{
 		if (kick_applied[i])
 			continue;
-		if (kick_due[i] > clock)
+
+		due = kick_due[i];
+
+		if (due > clock)
+		{
+			if (due < kick_next)
+				kick_next = due;
+
 			continue;
+		}
 
 		kick_applied[i] = TRUE;
 		Knock_Land(i, frame, show);

@@ -18,7 +18,33 @@
  * Every member of every row is written out, the empty ones too. fteqcc leaves
  * a member that a designated initialiser omits holding whatever was in that
  * memory, and gives no warning.
+ *
+ * Reading the table is not cheap. Version 6 bytecode has no arrays, so fteqcc
+ * turns each read of a member into a call of a function that searches for its
+ * slot among all the table has, some thirty statements a time, and a copy of a
+ * whole anim_t into one such call for every float in it. So read the members
+ * that are needed, one at a time and once the cheaper tests have passed, and
+ * tell the weapons apart by their index, which costs no read.
  */
+
+/*
+ * The server's weapon_index, which says what the player has in hand; see
+ * W_SetCurrentAmmo() in its weapons.c. The rows of the table are in this order.
+ */
+enum
+{
+	WEAPON_NONE,
+	WEAPON_AXE,
+	WEAPON_SHOTGUN,
+	WEAPON_SUPER_SHOTGUN,
+	WEAPON_NAILGUN,
+	WEAPON_SUPER_NAILGUN,
+	WEAPON_GRENADE_LAUNCHER,
+	WEAPON_ROCKET_LAUNCHER,
+	WEAPON_LIGHTNING,
+	WEAPON_HOOK,
+	WEAPON_COUNT
+};
 
 /*
  * Which ammo pool a weapon draws on. AMMO_NONE indexes a slot the server never
@@ -65,7 +91,7 @@ typedef struct
  * Indexed by the server's weapon_index. Slot 0 is "no weapon", which is never
  * predicted, so it is left empty.
  */
-weapon_t weapons[10] =
+weapon_t weapons[WEAPON_COUNT] =
 {
 	// 0: unused
 	{ "", 0, 0, 0, AMMO_NONE, 0, 0, { } },
@@ -209,42 +235,33 @@ weapon_t weapons[10] =
 // every rendered frame.
 static float weapon_modelindex[weapons.length];
 
+// Whether an index names a weapon: every row but the empty one does.
 float Weapon_Valid(float idx)
 {
-	if (idx < 1 || idx >= weapons.length)
-		return FALSE;
-
-	return weapons[idx].anim_count > 0;
+	return idx > WEAPON_NONE && idx < WEAPON_COUNT;
 }
 
 float Weapon_ModelIndex(float idx)
 {
+	float mdl;
+
 	if (!Weapon_Valid(idx))
 		return 0;
 
 	// A server with the custom CTF models shows a star, and others the axe.
 	// Which is not known until the server says, so it is not cached.
-	if (weapons[idx].itemflag == IT_HOOK)
+	if (idx == WEAPON_HOOK)
 		return getmodelindex(hook_custom_models ? "progs/v_star.mdl" : "progs/v_axe.mdl");
 
-	if (!weapon_modelindex[idx])
-		weapon_modelindex[idx] = getmodelindex(weapons[idx].model);
+	mdl = weapon_modelindex[idx];
 
-	return weapon_modelindex[idx];
-}
+	if (!mdl)
+	{
+		mdl = getmodelindex(weapons[idx].model);
+		weapon_modelindex[idx] = mdl;
+	}
 
-/*
- * The item bit a weapon index stands for, or 0 when it names no weapon.
- *
- * A function, because && does not short-circuit in this dialect: the bounds
- * test has to be a statement of its own, ahead of the array read.
- */
-float Weapon_ItemFlag(float idx)
-{
-	if (!Weapon_Valid(idx))
-		return 0;
-
-	return weapons[idx].itemflag;
+	return mdl;
 }
 
 /*
@@ -256,14 +273,17 @@ float Weapon_ItemFlag(float idx)
 float Weapon_SoundBit(float idx)
 {
 	float bit = 1;
+	float impulse;
 
 	if (!Weapon_Valid(idx))
 		return 0;
 
-	if (weapons[idx].impulse > 8)
+	impulse = weapons[idx].impulse;
+
+	if (impulse > 8)
 		return 0;
 
-	for (float i = 0; i < weapons[idx].impulse; i++)
+	for (float i = 0; i < impulse; i++)
 		bit *= 2;
 
 	return bit;
@@ -277,32 +297,20 @@ float Weapon_SoundBit(float idx)
  */
 float Weapon_ForImpulse(float impulse)
 {
-	for (float i = 1; i < weapons.length; i++)
+	for (float i = WEAPON_AXE; i < WEAPON_COUNT; i++)
 	{
-		if (Weapon_Valid(i) && weapons[i].impulse == impulse)
+		if (weapons[i].impulse == impulse)
 			return i;
 	}
 
-	return 0;
-}
-
-// The weapon an item bit stands for, or 0 when the table has none for it.
-float Weapon_ForItem(float item)
-{
-	for (float i = 1; i < weapons.length; i++)
-	{
-		if (Weapon_Valid(i) && weapons[i].itemflag == item)
-			return i;
-	}
-
-	return 0;
+	return WEAPON_NONE;
 }
 
 // Refire delay. Yawn mode slows the super shotgun; the lightning gun ignores
 // the table entirely.
 float Weapon_AttackTime(float idx, float predflags)
 {
-	if (weapons[idx].itemflag == IT_SUPER_SHOTGUN && (predflags & PRDFL_YAWNMODE))
+	if (idx == WEAPON_SUPER_SHOTGUN && (predflags & PRDFL_YAWNMODE))
 		return 0.8;
 
 	return weapons[idx].attack_time;
@@ -312,12 +320,13 @@ float Weapon_AttackTime(float idx, float predflags)
 // flies at 2000 instead of 1000.
 float Weapon_ProjectileSpeedScale(float idx, float predflags)
 {
-	float item = weapons[idx].itemflag;
-
-	if ((item & (IT_NAILGUN | IT_SUPER_NAILGUN)) && (predflags & PRDFL_YAWNMODE))
+	if ((idx == WEAPON_NAILGUN || idx == WEAPON_SUPER_NAILGUN)
+		&& (predflags & PRDFL_YAWNMODE))
+	{
 		return 1.8;
+	}
 
-	if (item == IT_ROCKET_LAUNCHER && (predflags & PRDFL_MIDAIR))
+	if (idx == WEAPON_ROCKET_LAUNCHER && (predflags & PRDFL_MIDAIR))
 		return 2;
 
 	return 1;
@@ -327,7 +336,7 @@ float Weapon_ProjectileSpeedScale(float idx, float predflags)
 // rocket glows blue.
 float Weapon_ProjectileEffects(float idx, float predflags)
 {
-	if (weapons[idx].itemflag == IT_ROCKET_LAUNCHER && (predflags & PRDFL_MIDAIR))
+	if (idx == WEAPON_ROCKET_LAUNCHER && (predflags & PRDFL_MIDAIR))
 		return SVEF_BLUE;
 
 	return 0;
@@ -336,7 +345,7 @@ float Weapon_ProjectileEffects(float idx, float predflags)
 // Yawn mode fires nails straight down the middle instead of alternating.
 vector Weapon_ProjectileOffset(float idx, float predflags, vector off)
 {
-	if ((weapons[idx].itemflag & (IT_NAILGUN | IT_SUPER_NAILGUN))
+	if ((idx == WEAPON_NAILGUN || idx == WEAPON_SUPER_NAILGUN)
 		&& (predflags & PRDFL_YAWNMODE))
 	{
 		off_x = 0;
@@ -352,7 +361,7 @@ vector Weapon_ProjectileOffset(float idx, float predflags, vector off)
  */
 vector Weapon_AimAngles(float idx, vector angles)
 {
-	if (weapons[idx].itemflag == IT_GRENADE_LAUNCHER && angles_x < -70)
+	if (idx == WEAPON_GRENADE_LAUNCHER && angles_x < -70)
 		angles_x = -70;
 
 	return angles;
@@ -360,24 +369,29 @@ vector Weapon_AimAngles(float idx, vector angles)
 
 void Weapon_PrecacheAll(void)
 {
-	for (float w = 1; w < weapons.length; w++)
+	string name;
+
+	for (float w = WEAPON_AXE; w < WEAPON_COUNT; w++)
 	{
-		if (!Weapon_Valid(w))
-			continue;
+		float count = weapons[w].anim_count;
 
-		if (weapons[w].model != "")
-			precache_model(weapons[w].model);
+		name = weapons[w].model;
+		if (name != "")
+			precache_model(name);
 
-		for (float a = 0; a < weapons[w].anim_count; a++)
+		for (float a = 0; a < count; a++)
 		{
-			anim_t anim = weapons[w].anim[a];
+			name = weapons[w].anim[a].sound;
+			if (name != "")
+				precache_sound(name);
 
-			if (anim.sound != "")
-				precache_sound(anim.sound);
-			if (anim.sound2 != "")
-				precache_sound(anim.sound2);
-			if (anim.proj_model != "")
-				precache_model(anim.proj_model);
+			name = weapons[w].anim[a].sound2;
+			if (name != "")
+				precache_sound(name);
+
+			name = weapons[w].anim[a].proj_model;
+			if (name != "")
+				precache_model(name);
 		}
 	}
 }

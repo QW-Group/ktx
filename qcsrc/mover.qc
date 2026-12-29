@@ -29,8 +29,15 @@
 .vector	mover_to;		// where it is at mover_t1, and after
 .float	mover_t0;		// server times
 .float	mover_t1;
+/*
+ * Most movers are at the end of their way at most times, and one that has been
+ * put there has nothing more to be done to it until the server says where it
+ * goes next. This is mover_run for one that has, and 0 for one that has not.
+ */
+.float	mover_rest;
 
 static float	mover_any;		// the server has handed at least one over; as of Mover_Frame
+static float	mover_run;		// counts the times the clock has gone back; see Mover_Frame
 
 /*
  * The clock the movers go by.
@@ -77,6 +84,7 @@ static float Mover_Clock(void)
 void Mover_Init(void)
 {
 	mover_clock_have = FALSE;
+	mover_run = 1;
 }
 
 // Where a mover is at server time t.
@@ -126,6 +134,7 @@ void Mover_Parse(float isnew)
 
 	// where it is by the clock of the last frame; Mover_Frame moves it on
 	setorigin(self, Mover_OriginAt(self, mover_clock_have ? mover_now : time));
+	self.mover_rest = 0;
 }
 
 // The mover of ours that has this entity number, or world for 0 or none.
@@ -173,7 +182,7 @@ vector Mover_Seat(vector org, float ride, vector rode, entity pass)
 {
 	vector pmins = '-16 -16 -24', pmaxs = '16 16 32';
 	vector at = org;
-	vector lo, hi;
+	vector plo, phi, lo, hi;
 	entity e;
 	float up;
 
@@ -183,16 +192,22 @@ vector Mover_Seat(vector org, float ride, vector rode, entity pass)
 	if (e != world)
 		at = org + e.origin - rode;
 
+	// their box there, and as far over and under it as they are let down
+	plo = at + pmins;
+	phi = at + pmaxs;
+	plo_z -= MOVER_SEAT_REACH;
+	phi_z += MOVER_SEAT_REACH;
+
 	// one near enough to be stood on, before anything is traced
 	for (e = world; (e = findfloat(e, is_mover, TRUE)); )
 	{
 		lo = e.origin + e.mins;
 		hi = e.origin + e.maxs;
 
-		if (at_x + 16 < lo_x || at_x - 16 > hi_x || at_y + 16 < lo_y || at_y - 16 > hi_y)
+		if (phi_x < lo_x || plo_x > hi_x || phi_y < lo_y || plo_y > hi_y)
 			continue;
 
-		if (at_z + 32 + MOVER_SEAT_REACH < lo_z || at_z - 24 - MOVER_SEAT_REACH > hi_z)
+		if (phi_z < lo_z || plo_z > hi_z)
 			continue;
 
 		break;
@@ -276,16 +291,34 @@ entity Mover_Ridden(entity e, float ride)
 
 /*
  * Every mover is put where it is now before anything traces or is drawn,
- * whatever else is predicted: the server no longer moves them for us.
+ * whatever else is predicted: the server no longer moves them for us. One at
+ * the end of its way is there for as long as the clock goes forward, and is
+ * put there once; see mover_rest.
  */
 void Mover_Frame(void)
 {
-	mover_now = Mover_Clock();
+	float now = Mover_Clock();
+
+	if (now < mover_now)
+		mover_run++;
+
+	mover_now = now;
 	mover_any = FALSE;
 
 	for (entity e = world; (e = findfloat(e, is_mover, TRUE)); )
 	{
-		setorigin(e, Mover_OriginAt(e, mover_now));
 		mover_any = TRUE;
+
+		if (e.mover_rest == mover_run)
+			continue;
+
+		setorigin(e, Mover_OriginAt(e, now));
+
+		// there by both of the tests that Mover_OriginAt makes
+		if (now >= e.mover_t1)
+		{
+			if (now > e.mover_t0)
+				e.mover_rest = mover_run;
+		}
 	}
 }
