@@ -49,6 +49,7 @@ gedict_t *self, *other;
 
 //short shortvar=0xfedc;
 globalvars_t g_globalvars;
+input_t input;
 field_t expfields[] =
 {
 	{ "vw_index", 		FOFS(vw_index), 	F_FLOAT },
@@ -665,6 +666,16 @@ static qbool check_ezquake(gedict_t *p)
 
 qbool haveextensiontab[G_EXTENSIONS_LAST-G_EXTENSIONS_FIRST];
 
+static void G_MapInputGlobals(void)
+{
+	trap_MapGlobal("input_timelength", F_FLOAT, &input.timelength);
+	trap_MapGlobal("input_angles", F_VECTOR, input.angles);
+	trap_MapGlobal("input_movevalues", F_VECTOR, input.movevalues);
+	trap_MapGlobal("input_buttons", F_FLOAT, &input.buttons);
+	trap_MapGlobal("input_impulse", F_FLOAT, &input.impulse);
+	trap_MapGlobal("input_sequence", F_FLOAT, &input.sequence);
+}
+
 static qbool G_InitExtensions(void)
 {
 	qbool success = true;
@@ -689,6 +700,7 @@ static qbool G_InitExtensions(void)
 		{"setsendneeded",		G_SETSENDNEEDED},
 		{"railtrail",			G_RAILTRAIL},
 					{"SkipEntityPhysics", G_SKIPENTITYPHYSICS},
+		{"map_global",			G_MAPGLOBAL},
 	};
 	int i;
 	for (i = 0; i < sizeof(exttraps)/sizeof(exttraps[0]); i++)
@@ -699,6 +711,11 @@ static qbool G_InitExtensions(void)
 	//
 	// Here you should check extensions which required and terminate server if something is missed.
 	//
+
+	if (HAVEEXTENSION(G_MAPGLOBAL))
+	{
+		G_MapInputGlobals();
+	}
 
 	return success;
 }

@@ -153,6 +153,9 @@ int trap_SetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_
 int trap_GetExtFieldPtr(gedict_t *ed, intptr_t fieldref, intptr_t *data, intptr_t size);
 void trap_SetSendNeeded(intptr_t subject, intptr_t flags, intptr_t to);
 void trap_SkipEntityPhysics(intptr_t edn);
+// Has the server keep its global of that name at address; F_FLOAT or F_VECTOR.
+// Returns 1 when mapped, 0 when the server has no such global and -1 when it refuses.
+int trap_MapGlobal(const char *name, fieldtype_t type, void *address);
 
 // Checks for server support before call
 void ExtFieldSetAlpha(gedict_t *ed, float alpha);

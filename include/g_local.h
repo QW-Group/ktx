@@ -141,6 +141,19 @@ extern gameData_t gamedata;
 extern gedict_t g_edicts[];
 extern char mapname[64];
 extern globalvars_t g_globalvars;
+
+// The client command being run, on a server that has map_global.
+typedef struct
+{
+	float timelength;	// seconds
+	vec3_t angles;
+	vec3_t movevalues;	// forward, side, up
+	float buttons;
+	float impulse;
+	float sequence;
+} input_t;
+extern input_t input;
+
 extern gedict_t *world;
 extern gedict_t *self, *other;
 extern gedict_t *newmis;
@@ -224,6 +237,7 @@ enum
 	G_SETSENDNEEDED,
 	G_RAILTRAIL,
 	G_SKIPENTITYPHYSICS,
+	G_MAPGLOBAL,
 	G_EXTENSIONS_LAST
 };
 extern qbool haveextensiontab[G_EXTENSIONS_LAST-G_EXTENSIONS_FIRST];
