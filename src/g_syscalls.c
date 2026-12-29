@@ -552,3 +552,18 @@ void trap_SkipEntityPhysics(intptr_t edn)
 {
 	syscall(G_SKIPENTITYPHYSICS, edn);
 }
+
+void trap_runstandardplayerphysics(intptr_t edn)
+{
+	syscall(G_RUNSTANDARDPLAYERPHYSICS, edn);
+}
+
+void trap_EnableRunClientCommand(int on)
+{
+	syscall(G_ENABLERUNCLIENTCOMMAND, (intptr_t)on);
+}
+
+int trap_MapGlobal(const char *name, fieldtype_t type, void *address)
+{
+	return (int)syscall(G_MAPGLOBAL, (intptr_t)name, (intptr_t)type, (intptr_t)address);
+}

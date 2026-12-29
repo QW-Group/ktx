@@ -53,6 +53,7 @@ void MakeMOTD(void);
 void ImpulseCommands(void);
 void StartDie(void);
 void ZeroFpsStats(void);
+void ClearGlobals(void);
 void item_megahealth_rot(void);
 void SendSpecInfo(gedict_t *spec, gedict_t *target_client);
 void del_from_specs_favourites(gedict_t *rm);
@@ -3072,6 +3073,7 @@ void PlayerJump(void)
 //	self->s.v.button2 = 0;
 
 	self->was_jump = true;
+	self->jump_frametime = g_globalvars.frametime;
 
 	if (!can_prewar(false))
 	{
@@ -4060,6 +4062,64 @@ void ZeroFpsStats(void)
 
 void mv_playback(void);
 
+// The height of a jump is made up for the length of the command that made it.
+static void PlayerJumpHeight(void)
+{
+	if (self->was_jump)
+	{
+		self->s.v.velocity[2] *= v_for_jump(self->jump_frametime * 1000);
+		self->was_jump = false;
+	}
+}
+
+// What a command decides before it moves the player; false if that killed them.
+static qbool PlayerBeforeMove(void)
+{
+	/*
+	 * The player's own splashes that their clock had reached by the end of the
+	 * last command land now, before the jump and before anything below sets
+	 * their velocity, so that this command moves them with the kick. That is
+	 * where the client that predicts the kick puts it too.
+	 */
+	if (LandDueOwnSplashes(self, self->client_time_before) && self->s.v.deadflag)
+	{
+		return false;
+	}
+
+// brokenankle included here
+	if (self->s.v.button2 || self->brokenankle)
+	{
+		PlayerJump();
+	}
+	else
+	{
+		self->s.v.flags = ((int)(self->s.v.flags)) | FL_JUMPRELEASED;
+	}
+
+// teleporters can force a non-moving pause time
+	if (g_globalvars.time < self->pausetime)
+	{
+		SetVector(self->s.v.velocity, 0, 0, 0);
+	}
+
+	if ((WeaponTime(self->client_time) > self->attack_finished) && (self->s.v.currentammo == 0)
+			&& (self->s.v.weapon != IT_AXE) && (self->s.v.weapon != IT_HOOK))
+	{
+		self->s.v.weapon = W_BestWeapon();
+		W_SetCurrentAmmo();
+	}
+
+	// CTF
+	if (self->on_hook)
+	{
+		GrappleService();
+	}
+
+	VectorCopy(self->s.v.velocity, self->old_vel);
+
+	return true;
+}
+
 ////////////////
 // GlobalParams:
 // time
@@ -4077,7 +4137,6 @@ void mv_playback(void);
 void PlayerPreThink(void)
 {
 	float r;
-	float clock_before;
 	qbool zeroFps = false;
 	int k_socd = cvar("k_socd");
 
@@ -4087,8 +4146,9 @@ void PlayerPreThink(void)
 	}
 
 	self->client_predflags = 0;
+	self->premove_due = false;
 	// the weapon clock as the command before this one left it; see LandDueOwnSplashes()
-	clock_before = self->client_time;
+	self->client_time_before = self->client_time;
 	self->client_time += g_globalvars.frametime;
 	self->client_lastupdated = g_globalvars.time;
 	time_corrected = g_globalvars.time;
@@ -4108,10 +4168,9 @@ void PlayerPreThink(void)
 		Print_Wp_Stats();
 	}
 
-	if (self->was_jump)
+	if (!ModRunsCommands())
 	{
-		self->s.v.velocity[2] *= v_for_jump(self->fCurrentFrameTime * 1000);
-		self->was_jump = false;
+		PlayerJumpHeight();
 	}
 
 #ifdef BOT_SUPPORT
@@ -4320,44 +4379,13 @@ void PlayerPreThink(void)
 
 	race_player_pre_think();
 
-	/*
-	 * The player's own splashes that their clock had reached by the end of the
-	 * last command land now, before the jump and before anything below sets
-	 * their velocity, so that this command moves them with the kick. That is
-	 * where the client that predicts the kick puts it too.
-	 */
-	if (LandDueOwnSplashes(self, clock_before) && self->s.v.deadflag)
+	if (ModRunsCommands())
+	{
+		self->premove_due = true;
+	}
+	else if (!PlayerBeforeMove())
 	{
 		return;
-	}
-
-// brokenankle included here
-	if (self->s.v.button2 || self->brokenankle)
-	{
-		PlayerJump();
-	}
-	else
-	{
-		self->s.v.flags = ((int)(self->s.v.flags)) | FL_JUMPRELEASED;
-	}
-
-// teleporters can force a non-moving pause time
-	if (g_globalvars.time < self->pausetime)
-	{
-		SetVector(self->s.v.velocity, 0, 0, 0);
-	}
-
-	if ((WeaponTime(self->client_time) > self->attack_finished) && (self->s.v.currentammo == 0)
-			&& (self->s.v.weapon != IT_AXE) && (self->s.v.weapon != IT_HOOK))
-	{
-		self->s.v.weapon = W_BestWeapon();
-		W_SetCurrentAmmo();
-	}
-
-	// CTF
-	if (self->on_hook)
-	{
-		GrappleService();
 	}
 
 	if (self->ctf_flag & CTF_RUNE_RGN)
@@ -4397,8 +4425,6 @@ void PlayerPreThink(void)
 			}
 		}
 	}
-
-	VectorCopy(self->s.v.velocity, self->old_vel);
 }
 
 /////////////////////////////////////////////////////////////////
@@ -4907,6 +4933,104 @@ void CheckLand(void)
 	self->jump_flag = self->s.v.velocity[2];
 }
 
+// The weapon's own think, once the weapon clock has come to it.
+static void PlayerWeaponThink(void)
+{
+	if (self->client_nextthink && self->client_time >= self->client_nextthink)
+	{
+		float held_client_time = self->client_time;
+
+		self->client_time = self->client_nextthink;
+		self->client_nextthink = 0;
+		((void (*)(void))(self->client_think))();
+
+		self->client_time = held_client_time;
+	}
+}
+
+// What a command decides once it has moved the player, up to the weapon frame.
+static void PlayerAfterMove(void)
+{
+//team
+
+// WaterMove function call moved here from PlayerPreThink to avoid
+// occurrence of the spawn lavaburn bug and to fix the problem on spawning
+// and playing the leave water sound if the player died underwater.
+
+	WaterMove();
+
+	CheckLand();
+}
+
+/*
+ * Puts a downward speed back that game code zeroed on the ground without
+ * touching the rest, as the server does around the think calls.
+ */
+static void PlayerKeepFall(vec3_t oldvel, qbool onground)
+{
+	if (onground && (oldvel[2] < 0) && (self->s.v.velocity[2] == 0)
+			&& (oldvel[0] == self->s.v.velocity[0]) && (oldvel[1] == self->s.v.velocity[1]))
+	{
+		self->s.v.velocity[2] = oldvel[2];
+	}
+}
+
+/*
+ * One command of a player, on a server that leaves the move to the mod. Called
+ * after PlayerPreThink and the player's think; PlayerPostThink still comes once
+ * per packet.
+ *
+ * A repeat stands in for a lost command and has no buttons down, whatever the
+ * player held. It leaves the weapon to the next real command.
+ */
+void PlayerRunCommand(qbool repeat)
+{
+	gedict_t *player = self;
+	vec3_t oldvel;
+	qbool onground;
+
+	VectorCopy(self->s.v.velocity, oldvel);
+	onground = ((int)self->s.v.flags & FL_ONGROUND) != 0;
+
+	// also for the dead, or it would wait for their next life
+	PlayerJumpHeight();
+
+	if (self->premove_due && !intermission_running && !self->s.v.deadflag)
+	{
+		PlayerBeforeMove();
+	}
+
+	PlayerKeepFall(oldvel, onground);
+
+	trap_runstandardplayerphysics(NUM_FOR_EDICT(self));
+
+	// what the player touched ran as calls of its own, with globals of its own
+	ClearGlobals();
+	self = player;
+
+	if (intermission_running || self->s.v.deadflag)
+	{
+		return;
+	}
+
+	VectorCopy(self->s.v.velocity, oldvel);
+	onground = ((int)self->s.v.flags & FL_ONGROUND) != 0;
+
+	if (!repeat)
+	{
+		PlayerWeaponThink();
+	}
+
+	PlayerAfterMove();
+
+	if (!repeat)
+	{
+		W_WeaponFrame();
+	}
+
+	PlayerKeepFall(oldvel, onground);
+}
+
 ////////////////
 // GlobalParams:
 // time
@@ -4917,6 +5041,14 @@ void PlayerPostThink(void)
 //dprint ("post think\n");
 
 	WS_CheckUpdate(self);
+
+	// A hook flies on the server's frames, so its flight starts at the clock
+	// the packet ends with.
+	if (ModRunsCommands() && self->hook_thrown)
+	{
+		self->hook_throw_time = self->client_time;
+		self->hook_thrown = false;
+	}
 
 	if (intermission_running)
 	{
@@ -4931,26 +5063,11 @@ void PlayerPostThink(void)
 		return;
 	}
 
-	if (self->client_nextthink && self->client_time >= self->client_nextthink)
+	if (!ModRunsCommands())
 	{
-		float held_client_time = self->client_time;
-
-		self->client_time = self->client_nextthink;
-		self->client_nextthink = 0;
-		((void (*)(void))(self->client_think))();
-
-		self->client_time = held_client_time;
+		PlayerWeaponThink();
+		PlayerAfterMove();
 	}
-
-//team
-
-// WaterMove function call moved here from PlayerPreThink to avoid
-// occurrence of the spawn lavaburn bug and to fix the problem on spawning
-// and playing the leave water sound if the player died underwater.
-
-	WaterMove();
-
-	CheckLand();
 
 	CheckPowerups();
 	CheckLightEffects(); // NOTE: guess, this must be after CheckPowerups(), so u r warned.
@@ -4966,7 +5083,10 @@ void PlayerPostThink(void)
 	}
 #endif
 
-	W_WeaponFrame();
+	if (!ModRunsCommands())
+	{
+		W_WeaponFrame();
+	}
 
 	// Antilag and Weapon Prediction
 	if (IsAntilag1())

@@ -191,6 +191,14 @@ typedef enum
 	GAME_CLEAR_EDICT,				// (self)
 
 	GAME_EDICT_CSQCSEND = 200,		//entrypoint, called when using SendEntity
+									// 201 is taken by an export this mod does not have
+	GAME_CLIENT_RUNCOMMAND = 202,	// (self, int isSpectator, int sequence); once per client command, which
+									// the mod runs itself with trap_runstandardplayerphysics(). Only called
+									// on a map where the mod has enabled it with
+									// trap_EnableRunClientCommand(). The command is in
+									// the entity's usual fields and in the input_* globals the mod has mapped
+									// with trap_MapGlobal(); trap_runstandardplayerphysics() moves the entity
+									// by the latter, so a mod may change them first.
 } gameExport_t;
 
 typedef enum

@@ -13,6 +13,8 @@ typedef struct
 	float	client_thinkindex;
 	float	client_time;
 	float	frame;
+	float	pose_time;		// client_time at which that frame came up; never sent
+	float	pose_prev;		// ... and the frame it is blended from
 	float	predflags;
 	float	ping;
 	float	nails_spent;	// by shots replayed on top of the snapshot; never sent
@@ -20,7 +22,6 @@ typedef struct
 
 wstate_t	ws_server;		// the last snapshot the server sent
 static wstate_t	ws_predicted;	// scratch, rebuilt from ws_server every view frame
-static wstate_t	ws_presented;	// what the view model actually shows
 
 static float	ws_have_state;		// a snapshot has arrived
 static float	ws_state_frame;		// input frame the snapshot already accounts for
@@ -29,8 +30,22 @@ static float	weapon_generation;	// respawn counter, -1 until the first snapshot
 static float	respawn_clock;		// client_time at the last spawn; see RESPAWN_GUARD
 static float	lg_twidth;			// lightning sound may retrigger from this client_time
 
-// The view model interpolates between two poses; this stamps the swap.
-static float	vw_lerptime;
+/*
+ * The pose each command left, as last worked out. The view model is drawn from
+ * the weapon clock, and a snapshot that agrees with these leaves it alone.
+ */
+static float	pose_command[PRED_BACKUP];	// the command a slot holds, or -1
+static float	pose_clock[PRED_BACKUP];	// client_time as it ended
+static float	pose_weapon[PRED_BACKUP];
+static float	pose_frame[PRED_BACKUP];
+static float	pose_from[PRED_BACKUP];		// pose_prev
+static float	pose_start[PRED_BACKUP];	// pose_time
+
+// what the view model shows on this frame
+static float	shown_weapon;
+static float	shown_frame;
+static float	shown_prev;
+static float	shown_blend;	// how far it has got from shown_prev to shown_frame
 
 /*
  * Replay walks the same input frames again every time we draw, so a one-shot
@@ -68,7 +83,9 @@ void WeaponState_Reset(void)
 	// the weapon clock starts at 0, and nothing has been played at that either
 	last_sound_clock = -1;
 	last_projectile_clock = -1;
-	vw_lerptime = 0;
+
+	for (float i = 0; i < PRED_BACKUP; i++)
+		pose_command[i] = -1;
 }
 
 // The lightning gun owns two pieces of state outside the snapshot: its sound
@@ -79,22 +96,33 @@ static void WeaponState_ResetLightning(void)
 	Beam_Clear();
 }
 
+// A frame comes up at this point on the weapon clock.
+static void WeaponState_Pose(float frame)
+{
+	if (ws_predicted.frame == frame)
+		return;
+
+	ws_predicted.frame = frame;
+	ws_predicted.pose_time = ws_predicted.client_time;
+}
+
 /*
  * Show a state's frame. A negative one in the table means "cycle", counting up
  * to its magnitude and starting again at 1.
  */
 static void WeaponState_SetFrame(float frame)
 {
-	if (frame >= 0)
+	float next = frame;
+
+	if (frame < 0)
 	{
-		ws_predicted.frame = frame;
-		return;
+		next = ws_predicted.frame + 1;
+
+		if (next > -frame)
+			next = 1;
 	}
 
-	ws_predicted.frame++;
-
-	if (ws_predicted.frame > -frame)
-		ws_predicted.frame = 1;
+	WeaponState_Pose(next);
 }
 
 // Nothing is scheduled: the animation has run out.
@@ -205,9 +233,6 @@ void WeaponState_Parse(float isnew)
 
 	// the movement discards a jump by the same clock; see Move_Clock
 	Move_Clock(ws_state_frame, ws_server.client_time, respawn_clock);
-
-	if (isnew)
-		vw_lerptime = 0;
 }
 
 // ==========================================================================
@@ -246,6 +271,47 @@ static float WeaponState_CanSelect(float idx)
 	return WeaponState_Ammo(weapons[idx].ammo) >= weapons[idx].ammo_min;
 }
 
+// The order impulse 10 goes through the weapons in, and 12 the other way.
+static float	cycle_items[] =
+{
+	IT_AXE, IT_HOOK, IT_SHOTGUN, IT_SUPER_SHOTGUN, IT_NAILGUN,
+	IT_SUPER_NAILGUN, IT_GRENADE_LAUNCHER, IT_ROCKET_LAUNCHER, IT_LIGHTNING
+};
+
+// The first weapon that way round that could be switched to, or 0 with none.
+static float WeaponState_Cycle(float step)
+{
+	float count = cycle_items.length;
+	float item = Weapon_ItemFlag(ws_predicted.weapon_index);
+	float at = 0, idx;
+
+	for (float i = 1; i < count; i++)
+	{
+		if (cycle_items[i] == item)
+			at = i;
+	}
+
+	if (cycle_items[at] != item)
+		return 0;
+
+	// all the way round, as the server does, to the one in hand
+	for (float i = 0; i < count; i++)
+	{
+		at += step;
+		if (at >= count)
+			at = 0;
+		if (at < 0)
+			at = count - 1;
+
+		idx = Weapon_ForItem(cycle_items[at]);
+
+		if (WeaponState_CanSelect(idx))
+			return idx;
+	}
+
+	return 0;
+}
+
 enum
 {
 	SWITCH_APPLIED,
@@ -269,15 +335,26 @@ static float WeaponState_Switch(float impulse)
 {
 	float idx, hook;
 
-	// The server refuses to switch until the current animation finishes, and
-	// remembers the impulse until then.
-	if (ws_predicted.client_time < ws_predicted.attack_finished)
-		return SWITCH_BLOCKED;
-
 	idx = Weapon_ForImpulse(impulse);
 
+	// The server refuses to switch until the current animation finishes, and
+	// remembers the impulse until then. The hook asked for by name does not wait.
+	if (ws_predicted.client_time < ws_predicted.attack_finished
+		&& impulse != IMPULSE_HOOK)
+	{
+		return SWITCH_BLOCKED;
+	}
+
+	if (impulse == IMPULSE_CYCLE)
+	{
+		idx = WeaponState_Cycle(1);
+	}
+	else if (impulse == IMPULSE_CYCLE_BACK)
+	{
+		idx = WeaponState_Cycle(-1);
+	}
 	// In CTF, choosing the axe with the axe in hand chooses the hook.
-	if (idx && weapons[idx].itemflag == IT_AXE
+	else if (idx && weapons[idx].itemflag == IT_AXE
 		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_AXE)
 	{
 		hook = Weapon_ForItem(IT_HOOK);
@@ -298,15 +375,16 @@ static float WeaponState_Switch(float impulse)
 	if (!WeaponState_CanSelect(idx))
 		return SWITCH_UNRESOLVED;
 
-	if (ws_predicted.weapon_index == idx)
-		return SWITCH_APPLIED;
-
-	if (Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+	if (ws_predicted.weapon_index != idx
+		&& Weapon_ItemFlag(ws_predicted.weapon_index) == IT_LIGHTNING)
+	{
 		WeaponState_ResetLightning();
+	}
 
+	// The weapon in hand too: the server ends its animation when it is chosen again.
 	ws_predicted.weapon_index = idx;
 	WeaponState_Unschedule();
-	ws_predicted.frame = max(0, weapons[idx].anim[0].frame);
+	WeaponState_Pose(0);
 	return SWITCH_APPLIED;
 }
 
@@ -480,7 +558,7 @@ static void WeaponState_Enter(float a, float buttons)
 	{
 		WeaponState_Unschedule();
 		if (anim.frame >= 0)
-			ws_predicted.frame = anim.frame;
+			WeaponState_Pose(anim.frame);
 		return;
 	}
 
@@ -494,7 +572,7 @@ static void WeaponState_Enter(float a, float buttons)
 		/*
 		 * Every state in the table leaves .alt at 0, so this asks whether this
 		 * weapon has an idle state to fall back to. Lightning's state 0 is an
-		 * attack entry rather than an idle one, so it simply stops.
+		 * attack entry rather than an idle one, so it stops in the idle frame.
 		 */
 		if (weapons[idx].anim[anim.alt].flags & ANIM_DEFAULT)
 		{
@@ -503,6 +581,7 @@ static void WeaponState_Enter(float a, float buttons)
 		else
 		{
 			WeaponState_Unschedule();
+			WeaponState_Pose(0);
 		}
 		return;
 	}
@@ -597,11 +676,15 @@ static void WeaponState_Attack(float buttons)
 		return;
 
 	// The hook has no states. Held down it attacks ten times a second, and
-	// only the first of those throws it.
+	// only the first of those throws it. A hook we do not predict is not thrown
+	// here, but holds up a switch all the same.
 	if (weapons[idx].itemflag == IT_HOOK)
 	{
 		ws_predicted.attack_finished = ws_predicted.client_time + HOOK_ATTACK_TIME;
-		WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
+
+		if (Hook_Predictable())
+			WeaponState_HookFinished(Hook_Attack(ws_predicted.client_time));
+
 		return;
 	}
 
@@ -635,11 +718,9 @@ static void WeaponState_Step(void)
 {
 	/*
 	 * The server has switched prediction off, usually because the round has not
-	 * started, or the hook is in hand and is not one we predict. Keep the clock
-	 * moving and hold the weapon closed.
+	 * started. Keep the clock moving and hold the weapon closed.
 	 */
-	if (!Pred_ServerAllows(ws_predicted.predflags)
-		|| (WeaponState_HookInHand() && !Hook_Predictable()))
+	if (!Pred_ServerAllows(ws_predicted.predflags))
 	{
 		ws_predicted.client_time += input_timelength;
 		ws_predicted.impulse = 0;
@@ -650,7 +731,7 @@ static void WeaponState_Step(void)
 
 	if (!player_playable)
 	{
-		// Dead or spectating: the weapon clock does not advance at all.
+		// Dead or spectating: nothing is fired, and the next state brings the clock.
 		ws_predicted.impulse = 0;
 		ws_predicted.attack_finished = ws_predicted.client_time + ATTACK_HOLDOFF;
 		return;
@@ -686,6 +767,130 @@ static void WeaponState_Step(void)
 	WeaponState_Attack(input_buttons);
 }
 
+static void WeaponState_KeepPose(float f)
+{
+	float slot = f & PRED_MASK;
+
+	pose_command[slot] = f;
+	pose_clock[slot] = ws_predicted.client_time;
+	pose_weapon[slot] = ws_predicted.weapon_index;
+	pose_frame[slot] = ws_predicted.frame;
+	pose_from[slot] = ws_predicted.pose_prev;
+	pose_start[slot] = ws_predicted.pose_time;
+}
+
+/*
+ * The snapshot does not say when its frame came up. The replay knows where it
+ * had the same one, and otherwise the blend goes from the wrong pose to it.
+ */
+static void WeaponState_BasePose(void)
+{
+	float oldest = max(0, ws_state_frame - PRED_MASK);
+	float f = ws_state_frame;
+	float slot, known;
+	float hook = (WeaponState_HookInHand() && Hook_Predictable());
+
+	// on a local server it is newer than the last replay: go on from the end of that
+	while (f > oldest && pose_command[f & PRED_MASK] != f)
+		f--;
+
+	slot = f & PRED_MASK;
+	known = ((pose_command[slot] == f)
+		&& (pose_weapon[slot] == ws_predicted.weapon_index));
+
+	// the hook's frames are our own, whatever the server's hook is showing
+	if (known && hook)
+		ws_predicted.frame = pose_frame[slot];
+
+	ws_predicted.pose_prev = ws_predicted.frame;
+	ws_predicted.pose_time = ws_predicted.client_time;
+
+	if (known && pose_frame[slot] == ws_predicted.frame)
+	{
+		ws_predicted.pose_prev = pose_from[slot];
+		ws_predicted.pose_time = pose_start[slot];
+	}
+	else if (known)
+	{
+		ws_predicted.pose_prev = pose_frame[slot];
+	}
+
+	// a scheduled state was entered one blend before it runs out
+	if (ws_predicted.client_nextthink && !hook)
+		ws_predicted.pose_time = ws_predicted.client_nextthink - 1 / VIEWMODEL_BLEND_RATE;
+
+	WeaponState_KeepPose(ws_state_frame);
+}
+
+/*
+ * A command has gone from this weapon and frame to what ws_predicted has. It is
+ * blended from there, whatever came and went within the command.
+ */
+static void WeaponState_StepPose(float weapon, float frame, float since)
+{
+	if (weapon != ws_predicted.weapon_index)
+	{
+		ws_predicted.pose_prev = ws_predicted.frame;
+		ws_predicted.pose_time = ws_predicted.client_time;
+	}
+	else if (frame != ws_predicted.frame)
+	{
+		ws_predicted.pose_prev = frame;
+	}
+	else
+	{
+		ws_predicted.pose_time = since;
+	}
+}
+
+// The snapshot's own pose, for a frame on which nothing is replayed.
+static void WeaponState_ShowSnapshot(void)
+{
+	shown_weapon = ws_server.weapon_index;
+	shown_frame = ws_server.frame;
+	shown_prev = ws_server.frame;
+	shown_blend = 1;
+}
+
+/*
+ * The view model runs a command or more behind the newest, as the effects do,
+ * and between two commands by as much of the next one as there is. So a pose is
+ * known before the clock comes to it, and starts as the one before it ends.
+ */
+static void WeaponState_ShowPose(float pending)
+{
+	float newest = clientcommandframe - 1;
+	float f = max(newest - max(autocvar_cl_predict_buffer, 1), min(ws_state_frame, newest - 1));
+	float slot = f & PRED_MASK;
+	float next = (f + 1) & PRED_MASK;
+	float clock;
+
+	if (pose_command[next] != f + 1)
+	{
+		WeaponState_ShowSnapshot();
+		return;
+	}
+
+	clock = pose_clock[next];
+
+	if (pose_command[slot] == f)
+	{
+		clock = min(clock, pose_clock[slot] + pending);
+
+		if (pose_start[next] <= clock)
+			slot = next;
+	}
+	else
+	{
+		slot = next;
+	}
+
+	shown_weapon = pose_weapon[slot];
+	shown_frame = pose_frame[slot];
+	shown_prev = pose_from[slot];
+	shown_blend = bound(0, (clock - pose_start[slot]) * VIEWMODEL_BLEND_RATE, 1);
+}
+
 /*
  * The replay: on top of the snapshot, every command the server has not seen,
  * with the player moved over each. Where the weapon is not predicted the
@@ -693,7 +898,8 @@ static void WeaponState_Step(void)
  */
 void WeaponState_Replay(void)
 {
-	float threshold, last_shown;
+	float threshold, pending;
+	float was_weapon, was_frame, was_since;
 
 	// The weapon is not predicted: the engine draws the gun and plays every sound.
 	if (!Pred_WeaponEnabled() || !ws_have_state)
@@ -709,7 +915,7 @@ void WeaponState_Replay(void)
 	 */
 	if (ws_stale)
 	{
-		ws_presented = ws_server;
+		WeaponState_ShowSnapshot();
 		Move_ReplayAlone();
 		return;
 	}
@@ -717,26 +923,25 @@ void WeaponState_Replay(void)
 	// Too far behind to reconstruct: the input ring has wrapped.
 	if (clientcommandframe - ws_state_frame >= PRED_MASK)
 	{
-		ws_presented = ws_server;
+		WeaponState_ShowSnapshot();
 		Move_ReplayAlone();
 		return;
 	}
 
 	/*
-	 * Effects and the shown animation lag the newest prediction slightly, so a
-	 * shot's sound, its projectile and its animation all appear together rather
-	 * than the animation running ahead of the rest.
+	 * Effects lag the newest prediction slightly, as the shown animation does,
+	 * so a shot's sound, its projectile and its animation all appear together;
+	 * see WeaponState_ShowPose.
 	 */
 	threshold = bound(ws_state_frame + 1,
 	                  clientcommandframe - (autocvar_cl_predict_buffer + 1),
 	                  clientcommandframe - 1);
 
 	ws_predicted = ws_server;
-	ws_presented = ws_server;
+	WeaponState_BasePose();
 	Move_ReplayBegin(ws_state_frame);
 	Hook_ReplayBegin();
 	Knock_ReplayBegin(ws_predicted.client_time);
-	last_shown = ws_state_frame;
 
 	// The frame being assembled now has not been sent, so it is not replayed.
 	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
@@ -745,6 +950,9 @@ void WeaponState_Replay(void)
 			break;
 
 		replay_frame = f;
+		was_weapon = ws_predicted.weapon_index;
+		was_frame = ws_predicted.frame;
+		was_since = ws_predicted.pose_time;
 		// QuakeC's = binds tighter than &&: without the outer parentheses
 		// these would assign (f <= threshold) alone.
 		frame_may_sound = ((f <= threshold) && (f > last_sound_frame));
@@ -759,12 +967,12 @@ void WeaponState_Replay(void)
 		 */
 		Hook_SetFrame(f, f <= threshold);
 		Knock_Apply(f, ws_predicted.client_time, (f - 1) <= threshold);
+		// on the clock the command ends with, which the weapon is yet to move on to
 		WeaponState_HookFinished(Hook_PreMove(WeaponState_HookInHand(),
-		                                      ws_predicted.client_time));
+		                                      ws_predicted.client_time + input_timelength));
 
 		Move_Step(f);
 
-		// on the clock the command ends with, which the weapon is yet to move on to
 		if (Move_Teleported() && WeaponState_HookInHand())
 		{
 			WeaponState_HookFinished(Hook_Teleported(ws_predicted.client_time
@@ -777,17 +985,15 @@ void WeaponState_Replay(void)
 		                                       ws_predicted.client_time));
 
 		if (WeaponState_HookInHand() && Hook_Predictable())
-			ws_predicted.frame = Hook_ViewFrame();
+			WeaponState_Pose(Hook_ViewFrame());
 
-		if (f <= threshold)
-		{
-			ws_presented = ws_predicted;
-			last_shown = f;
-		}
+		WeaponState_StepPose(was_weapon, was_frame, was_since);
+		WeaponState_KeepPose(f);
 	}
 
 	frame_may_sound = FALSE;
 	frame_may_projectile = FALSE;
+	pending = 0;
 
 	/*
 	 * The frame being assembled fires nothing, but it has moved the player as
@@ -795,10 +1001,11 @@ void WeaponState_Replay(void)
 	 */
 	if (getinputstate(clientcommandframe))
 	{
+		pending = input_timelength;
 		Hook_SetFrame(clientcommandframe, FALSE);
 		Knock_Apply(clientcommandframe, ws_predicted.client_time,
 		            (clientcommandframe - 1) <= threshold);
-		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time);
+		Hook_PreMove(WeaponState_HookInHand(), ws_predicted.client_time + input_timelength);
 		Move_Step(clientcommandframe);
 		Hook_PostMove(WeaponState_HookInHand(),
 		              ws_predicted.client_time + input_timelength);
@@ -806,12 +1013,13 @@ void WeaponState_Replay(void)
 
 	Move_ReplayEnd();
 	Hook_ReplayEnd();
+	WeaponState_ShowPose(pending);
 
 	if (autocvar_cl_predict_debug > 1)
 	{
-		print(sprintf("wpred: %g..%g thr %g shown %g idx %g frame %g\n",
+		print(sprintf("wpred: %g..%g thr %g idx %g frame %g from %g blend %g\n",
 		               ws_state_frame + 1, clientcommandframe - 1, threshold,
-		               last_shown, ws_presented.weapon_index, ws_presented.frame));
+		               shown_weapon, shown_frame, shown_prev, shown_blend));
 	}
 }
 
@@ -829,11 +1037,11 @@ static float WeaponState_Visible(void)
 		return FALSE;
 	if (!player_playable)
 		return FALSE;
-	if (!Weapon_Valid(ws_presented.weapon_index))
+	if (!Weapon_Valid(shown_weapon))
 		return FALSE;
-	if (!Pred_ServerAllows(ws_presented.predflags))
+	if (!Pred_ServerAllows(ws_server.predflags))
 		return FALSE;
-	if (Weapon_ItemFlag(ws_presented.weapon_index) == IT_HOOK && !Hook_Predictable())
+	if (Weapon_ItemFlag(shown_weapon) == IT_HOOK && !Hook_Predictable())
 		return FALSE;
 	if (!cvar("r_drawviewmodel"))
 		return FALSE;
@@ -846,7 +1054,7 @@ static float WeaponState_Visible(void)
 // Returns true when we are drawing the gun ourselves.
 float WeaponState_Present(void)
 {
-	float mdl, pose;
+	float mdl;
 
 	if (!WeaponState_Visible())
 	{
@@ -854,8 +1062,7 @@ float WeaponState_Present(void)
 		return FALSE;
 	}
 
-	mdl = Weapon_ModelIndex(ws_presented.weapon_index);
-	pose = ws_presented.frame;
+	mdl = Weapon_ModelIndex(shown_weapon);
 
 	if (!mdl)
 	{
@@ -863,22 +1070,10 @@ float WeaponState_Present(void)
 		return FALSE;
 	}
 
-	// Start a new blend whenever the pose changes.
-	if (viewweapon.modelindex != mdl)
-	{
-		viewweapon.modelindex = mdl;
-		viewweapon.frame = pose;
-		viewweapon.frame2 = pose;
-		vw_lerptime = cltime;
-	}
-	else if (viewweapon.frame != pose)
-	{
-		viewweapon.frame2 = viewweapon.frame;
-		viewweapon.frame = pose;
-		vw_lerptime = cltime;
-	}
-
-	viewweapon.lerpfrac = bound(0, 1 - (cltime - vw_lerptime) * VIEWMODEL_BLEND_RATE, 1);
+	viewweapon.modelindex = mdl;
+	viewweapon.frame = shown_frame;
+	viewweapon.frame2 = shown_prev;
+	viewweapon.lerpfrac = 1 - shown_blend;
 
 	/*
 	 * A view model entity is positioned in view space. The engine applies its

@@ -1103,6 +1103,7 @@ typedef struct gedict_s
 	float hook_cancel_time;					// delay cancel on throw with smooth hook
 	float hook_reset_time;					// marker for grapple reset (decoupled from `attack_finished`)
 	float hook_throw_time;					// the player's weapon clock when the hook left; where from is in its pos2
+	qbool hook_thrown;					// thrown by a command of this packet; see PlayerPostThink
 	float hook_pullspeed;					// accelerate grapple velocity
 	float hook_pullspeed_accel;				// number by which to increment velocity
 	char *last_rune;					// name of last rune we send to client
@@ -1117,6 +1118,7 @@ typedef struct gedict_s
 	int i_agmr; 							// Instagib AirGib Master rune
 
 	qbool was_jump;
+	float jump_frametime;					// length of the command that set was_jump
 	qbool jump_button;						// the command's own button2, which PlayerJump clears as a jump starts
 
 // { wreg
@@ -1313,6 +1315,9 @@ typedef struct gedict_s
 	float client_thinkindex;
 	float client_ping;
 	float client_predflags;
+	float client_time_before;	// client_time as the command before this one left it
+	int client_sequence;		// sequence number of the command being run
+	qbool premove_due;			// PlayerPreThink left PlayerBeforeMove to PlayerRunCommand
 	struct gedict_s *weapon_pred;
 	struct gedict_s *hook_pred;
 	struct gedict_s *move_pred;
