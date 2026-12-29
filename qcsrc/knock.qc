@@ -36,7 +36,8 @@
  * a round trip after the kick they feel, so the explosion of a splash that
  * kicks them is shown here as it lands, and the server's is not shown when it
  * comes. Whichever of the two comes first is the one the player sees; see
- * Knock_Blast.
+ * Knock_Blast. That of a predicted rocket that stops at a wall further off is
+ * shown as it does; see Projectile_HitWorld.
  */
 
 // keep these in step with the server's weapons.c and combat.c
@@ -152,7 +153,7 @@ static float	flight_due;
  * which is 0 where they are not to be predicted: where the splash would not
  * push the player, or would push them by more than its damage says.
  */
-static float Knock_Enabled(void)
+float Knock_Enabled(void)
 {
 	if (!autocvar_cl_predict_knockback || !player_playable)
 		return FALSE;
@@ -312,19 +313,25 @@ float Knock_ServerExplosion(vector org)
  * shown now. Its explosion is shown with it, once, and from then on the rocket
  * or grenade is not drawn.
  */
+void Knock_Explode(float fire, vector at);
+
 static void Knock_Blast(float i)
 {
-	float fire = kick_fired[i];
-	vector at = kick_show[i];
-
 	/*
 	 * The server takes hold of a splash as the rocket or grenade goes off
 	 * there, and shows the explosion then. So the word of a held splash never
 	 * comes ahead of that of its explosion.
 	 */
-	if (kick_source[i] == KNOCK_HELD)
-		return;
+	if (kick_source[i] != KNOCK_HELD)
+		Knock_Explode(kick_fired[i], kick_show[i]);
+}
 
+/*
+ * The shot fired at this time goes off, with its explosion at at. It is shown
+ * unless it or the server's own for it has been.
+ */
+void Knock_Explode(float fire, vector at)
+{
 	if (Knock_Blasted(fire))
 		return;
 

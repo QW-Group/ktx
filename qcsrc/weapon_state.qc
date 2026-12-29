@@ -479,7 +479,7 @@ static void WeaponState_PlayEffects(float idx, float a)
 		if (!drawn)
 		{
 			drawn = Projectile_SpawnLocal(idx, a, replay_frame, ws_predicted.ping,
-			                              ws_predicted.predflags);
+			                              ws_predicted.predflags, ws_predicted.client_time);
 		}
 
 		if (drawn)

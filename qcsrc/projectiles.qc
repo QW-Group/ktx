@@ -490,6 +490,45 @@ static vector Projectile_Smoothed(vector authoritative)
 	return authoritative - self.handoff_delta * (1 - ease);
 }
 
+// from knock.qc
+float Knock_Enabled(void);
+void Knock_Explode(float fire, vector at);
+
+const float HIT_PLAYER_NEAR	= 48;	// a rocket that passes this near a player may have hit them
+
+/*
+ * One of our own rockets has stopped at the world, or at a plat, door or train
+ * of ours, at trace_endpos: it goes off there. The server's explosion comes a
+ * round trip after the shot, and is then not shown again. One that has passed
+ * near another player may have hit them, so its explosion is the server's.
+ */
+static void Projectile_HitWorld(entity e)
+{
+	vector at = trace_endpos, dir = normalize(e.s_velocity), o;
+	float along, there;
+
+	if (!(e.modelflags & MF_ROCKET) || !Knock_Enabled())
+		return;
+
+	// the server takes it away in the sky
+	if (pointcontents(at) == CONTENT_SKY)
+		return;
+
+	for (float i = 1; i <= 32; i++)
+	{
+		there = getentity(i, GE_ACTIVE);
+		if (i == player_localentnum || !there)
+			continue;
+
+		o = getentity(i, GE_ORIGIN) - e.s_origin;
+		along = bound(0, o * dir, vlen(at - e.s_origin));
+		if (vlen(o - dir * along) < HIT_PLAYER_NEAR)
+			return;
+	}
+
+	Knock_Explode(e.fire_clock, at - dir * 8);
+}
+
 /*
  * Advance a prediction of our own. Returns false once it should stop existing:
  * it has served its purpose, or it has run into something.
@@ -523,6 +562,7 @@ static float Projectile_MoveLocal(void)
 	{
 		if (autocvar_cl_predict_debug)
 			print("proj: local hit world\n");
+		Projectile_HitWorld(self);
 		return FALSE;
 	}
 
@@ -820,7 +860,7 @@ static float Projectile_RoundTrip(float ping)
  * retrying it on later frames.
  */
 float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
-                            float predflags)
+                            float predflags, float clock)
 {
 	entity proj;
 	vector org, vel;
@@ -852,6 +892,7 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 	proj.predraw = Projectile_Predraw;
 	proj.is_local = TRUE;
 	proj.owner_num = player_localentnum;
+	proj.fire_clock = clock;
 	proj.velocity = vel;
 	proj.angles = vectoangles(vel);
 	proj.sv_effects = Weapon_ProjectileEffects(widx, predflags);
@@ -884,6 +925,17 @@ float Projectile_SpawnLocal(float widx, float a, float frame, float ping,
 		// Extrapolated from the muzzle rather than simulated.
 		proj.s_origin = org;
 		proj.s_velocity = vel;
+
+		// what stands in the way of that step stops it on the server too
+		traceline(org, org + vel * NEWMIS_STEP, MOVE_NOMONSTERS, proj);
+
+		if (trace_startsolid || trace_fraction < 1)
+		{
+			Projectile_HitWorld(proj);
+			remove(proj);
+			return TRUE;
+		}
+
 		org += vel * NEWMIS_STEP;
 	}
 
