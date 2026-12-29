@@ -128,3 +128,56 @@ float Pred_UpdatePlayer(void)
 
 	return player_playable && !was_playable;
 }
+
+// ==========================================================================
+// Commands on their way as the player respawns
+//
+// The server faces a player who respawns the way the spawn point does, and
+// runs the commands they had sent before they were told of it facing that way
+// as well; see SV_RotateCmd() in its sv_user.c. ezQuake turns its own copy of
+// those commands, but not the one a csprogs gets, so it is done here: replayed
+// facing the old way, the player would be seen going there and pulled back.
+// ==========================================================================
+
+static float	respawn_frame;	// the newest command sent before the turn was known
+static float	respawn_yaw;
+static float	turn_time;
+static float	turn_frame;
+static float	turn_yaw;
+
+// A living player can be respawned at match start. Only accept an angle
+// while alive if the same update also brings a new weapon generation.
+void Pred_ConfirmTurn(void)
+{
+	if (turn_frame && turn_time == cltime)
+	{
+		respawn_frame = turn_frame;
+		respawn_yaw = turn_yaw;
+		turn_frame = 0;
+	}
+}
+
+// The server turns the player.
+void Pred_Turned(vector angles)
+{
+	if (!engine_is_ezquake || !cvar("cl_pext_lagteleport"))
+		return;
+
+	turn_time = cltime;
+	turn_frame = clientcommandframe - 1;
+	turn_yaw = angles_y;
+	if (!player_playable)
+		Pred_ConfirmTurn();
+}
+
+// getinputstate(), with the command as the server runs it.
+float Pred_InputState(float f)
+{
+	if (!getinputstate(f))
+		return FALSE;
+
+	if (f <= respawn_frame)
+		input_angles_y = respawn_yaw;
+
+	return TRUE;
+}

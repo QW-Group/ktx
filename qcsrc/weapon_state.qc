@@ -171,6 +171,8 @@ static void WeaponState_NoteGeneration(float generation)
 {
 	if (weapon_generation >= 0 && generation != weapon_generation)
 	{
+		Pred_ConfirmTurn();
+		Move_ResetSmoothing();
 		respawn_clock = min(ws_server.attack_finished, ws_server.client_time);
 		WeaponState_ResetLightning();
 	}
@@ -951,7 +953,7 @@ void WeaponState_Replay(void)
 	// The frame being assembled now has not been sent, so it is not replayed.
 	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
 	{
-		if (!getinputstate(f))
+		if (!Pred_InputState(f))
 			break;
 
 		replay_frame = f;
@@ -1005,7 +1007,7 @@ void WeaponState_Replay(void)
 	 * The frame being assembled fires nothing, but it has moved the player as
 	 * far as it has got. So the player and the hook follow it too.
 	 */
-	if (getinputstate(clientcommandframe))
+	if (Pred_InputState(clientcommandframe))
 	{
 		pending = input_timelength;
 		Hook_SetFrame(clientcommandframe, FALSE);
