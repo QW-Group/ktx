@@ -46,6 +46,7 @@ static float	shown_weapon;
 static float	shown_frame;
 static float	shown_prev;
 static float	shown_blend;	// how far it has got from shown_prev to shown_frame
+static float	vw_resttime;
 
 /*
  * Replay walks the same input frames again every time we draw, so a one-shot
@@ -94,6 +95,7 @@ void WeaponState_Reset(void)
 
 	for (float i = 0; i < PRED_BACKUP; i++)
 		pose_command[i] = -1;
+	vw_resttime = 0;
 }
 
 // The lightning gun owns two pieces of state outside the snapshot: its sound
@@ -241,6 +243,11 @@ void WeaponState_Parse(float isnew)
 
 	// the movement discards a jump by the same clock; see Move_Clock
 	Move_Clock(ws_state_frame, ws_server.client_time, respawn_clock);
+
+	if (isnew)
+	{
+		vw_resttime = 0;
+	}
 }
 
 // ==========================================================================
@@ -1057,6 +1064,29 @@ static float WeaponState_Visible(void)
 	return TRUE;
 }
 
+static float WeaponState_Preselecting(void)
+{
+	return cvar("cl_weaponpreselect") && cvar("r_viewpreselgun");
+}
+
+/*
+ * Between shots the engine shows the gun picked with cl_weaponpreselect, for
+ * those who set r_viewpreselgun, and only it knows which that is. It is left to
+ * draw once the server's gun is at rest too, and has been for as long as a blend
+ * takes: the engine animates by the server's frame, and would show the end of
+ * our last shot over again.
+ */
+static float WeaponState_EnginePreselects(void)
+{
+	if (shown_frame || ws_server.frame)
+		vw_resttime = cltime + 1 / VIEWMODEL_BLEND_RATE;
+
+	if (cltime <= vw_resttime)
+		return FALSE;
+
+	return WeaponState_Preselecting();
+}
+
 // Returns true when we are drawing the gun ourselves.
 float WeaponState_Present(void)
 {
@@ -1068,7 +1098,18 @@ float WeaponState_Present(void)
 		return FALSE;
 	}
 
+	if (WeaponState_EnginePreselects())
+	{
+		viewweapon.modelindex = 0;
+		return FALSE;
+	}
+
 	mdl = Weapon_ModelIndex(shown_weapon);
+
+	// Until the engine takes over, the gun that fired stays up: the one in hand
+	// may be another by now, put there by cl_weaponhide, and is not to be seen.
+	if (!shown_frame && viewweapon.modelindex && WeaponState_Preselecting())
+		mdl = viewweapon.modelindex;
 
 	if (!mdl)
 	{
