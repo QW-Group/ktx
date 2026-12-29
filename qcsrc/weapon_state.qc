@@ -171,6 +171,8 @@ static void WeaponState_NoteGeneration(float generation)
 {
 	if (weapon_generation >= 0 && generation != weapon_generation)
 	{
+		Pred_ConfirmTurn();
+		Move_ResetSmoothing();
 		respawn_clock = min(ws_server.attack_finished, ws_server.client_time);
 		WeaponState_ResetLightning();
 	}

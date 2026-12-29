@@ -141,15 +141,33 @@ float Pred_UpdatePlayer(void)
 
 static float	respawn_frame;	// the newest command sent before the turn was known
 static float	respawn_yaw;
+static float	turn_time;
+static float	turn_frame;
+static float	turn_yaw;
+
+// A living player can be respawned at match start. Only accept an angle
+// while alive if the same update also brings a new weapon generation.
+void Pred_ConfirmTurn(void)
+{
+	if (turn_frame && turn_time == cltime)
+	{
+		respawn_frame = turn_frame;
+		respawn_yaw = turn_yaw;
+		turn_frame = 0;
+	}
+}
 
 // The server turns the player.
 void Pred_Turned(vector angles)
 {
-	if (player_playable || !engine_is_ezquake || !cvar("cl_pext_lagteleport"))
+	if (!engine_is_ezquake || !cvar("cl_pext_lagteleport"))
 		return;
 
-	respawn_frame = clientcommandframe - 1;
-	respawn_yaw = angles_y;
+	turn_time = cltime;
+	turn_frame = clientcommandframe - 1;
+	turn_yaw = angles_y;
+	if (!player_playable)
+		Pred_ConfirmTurn();
 }
 
 // getinputstate(), with the command as the server runs it.

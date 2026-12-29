@@ -237,11 +237,16 @@ void Move_Clock(float frame, float clock, float spawn)
  * The player is back in play, and what is held says where the server had
  * them before that. Nothing is replayed from it; the next to arrive is theirs.
  */
+void Move_ResetSmoothing(void)
+{
+	smooth_frame = -1;
+	smooth_off = '0 0 0';
+}
+
 void Move_Discard(void)
 {
 	base_have = FALSE;
-	smooth_frame = -1;
-	smooth_off = '0 0 0';
+	Move_ResetSmoothing();
 }
 
 /*
