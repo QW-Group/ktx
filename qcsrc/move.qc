@@ -104,22 +104,21 @@ static vector	own_shift_prev;	// how far from the engine's player they were draw
  * Where a replay leaves the player after the newest command that has been sent
  * is kept, and the next replay to get through that command is held against it.
  * What they differ by is drawn off over a few frames: the player is drawn that
- * far from where the replay has them, and less far on each frame. As much of it
- * as a player with one server frame of latency would see is not held back, so
- * a hit is still felt as one.
+ * far from where the replay has them, and half as far each SMOOTH_HALF.
  *
  * cl_predict_smoothview, as in ezQuake's antilag fork, whose numbers these
- * are: 0 draws the player where the replay has them, and from 0.1 to 2 a
+ * are: 0 draws the player where the replay has them, and from 0.1 a
  * difference is drawn off more slowly the higher it is.
  */
-const float		SMOOTH_MIN		= 4;	// a difference no longer than this is left as it is
-const float		SMOOTH_MAX		= 64;	// one this long is a teleport or the like; no more is held
+const float		SMOOTH_MIN		= 1;	// a difference no longer than this is left as it is
+const float		SMOOTH_SNAP		= 160;	// one this long is a teleport or the like
+const float		SMOOTH_MAX		= 96;	// no more than this is held
+const float		SMOOTH_HALF		= 0.08;	// seconds
 
 static float	smooth_frame;	// the command kept, or -1
 static vector	smooth_org;		// where the replay left the player after it
 static entity	smooth_ride;	// the plat, door or train of ours they stood on then, or world,
 static vector	smooth_rode;	// ... and where that was; see Move_Carried
-static float	smooth_span;	// how long the commands replayed so far run for
 static vector	smooth_off;		// how far from where the replay has them the player is drawn
 static float	smooth_time;	// when that was last brought down
 
@@ -329,13 +328,13 @@ static void Move_SmoothAt(float frame)
 		d = Move_Carried(smooth_org, smooth_ride, smooth_rode) - sim.origin;
 		len = vlen(d);
 
-		if (len >= SMOOTH_MAX)
+		if (len >= SMOOTH_SNAP)
 		{
 			smooth_off = '0 0 0';
 		}
-		else if (len > SMOOTH_MIN && smooth_span > SERVER_FRAME && autocvar_cl_predict_smoothview >= 0.1)
+		else if (len > SMOOTH_MIN && autocvar_cl_predict_smoothview >= 0.1)
 		{
-			smooth_off += d * (1 - SERVER_FRAME / smooth_span);
+			smooth_off += d;
 
 			if (autocvar_cl_predict_debug)
 			{
@@ -356,8 +355,7 @@ static void Move_SmoothAt(float frame)
 
 /*
  * Where the player is drawn for a replay that has them here: off it by what is
- * still to be drawn off, which is brought down the faster the more of it there
- * is, and no further off than the world and our plats, doors and trains let
+ * still to be drawn off, and no further off than the world and our plats, doors and trains let
  * them be. One who was not drawn where a replay had them on the last frame has
  * nothing to be drawn off from.
  */
@@ -365,20 +363,11 @@ static vector Move_Smoothed(vector org)
 {
 	float left = min(vlen(smooth_off), SMOOTH_MAX);
 	float dt = bound(0, cltime - smooth_time, SERVER_FRAME_MAX);
-	float rate = 1400;
 
 	smooth_time = cltime;
+	left *= pow(0.5, dt / bound(0.025, SMOOTH_HALF * autocvar_cl_predict_smoothview, 0.25));
 
-	if (left < 8)
-		rate = 200;
-	else if (left < 16)
-		rate = 500;
-	else if (left < 32)
-		rate = 800;
-
-	left -= rate * bound(0.1, 2 - autocvar_cl_predict_smoothview, 2) * dt;
-
-	if (left <= 0 || !own_prev || autocvar_cl_predict_smoothview < 0.1)
+	if (left <= SMOOTH_MIN || !own_prev || autocvar_cl_predict_smoothview < 0.1)
 	{
 		smooth_off = '0 0 0';
 		return org;
@@ -403,7 +392,6 @@ void Move_ReplayBegin(float frame)
 	sim_applied = FALSE;
 	sim_teleported = FALSE;
 	sim_stale = FALSE;
-	smooth_span = 0;
 
 	if (!player_playable)
 		return;
@@ -642,7 +630,6 @@ void Move_Step(float frame)
 		if (frame < clientcommandframe)
 			Move_Footing(frame, jumps, pushed);
 
-		smooth_span += input_timelength;
 		Move_SmoothAt(frame);
 	}
 
