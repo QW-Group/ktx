@@ -39,6 +39,14 @@ const float TELEPORT_ECHO_NEAR	= 64;
 .vector	tele_exit;		// ... and put here,
 .vector	tele_angles;	// facing this way
 
+// One the replay has just gone through still takes it this far outside its box,
+// for this long; see Teleport_Take.
+const float TELEPORT_HOLD_NEAR	= 16;
+const float TELEPORT_HOLD_TIME	= 0.1;
+
+static float	hold_number;		// only this entrance gets the extra reach
+static float	hold_until;
+static float	hold_frame;		// the command that took them
 static float	turned;			// the server's count that the view has been turned up to
 static float	replay_count;	// the count as far as the replay has got
 
@@ -108,7 +116,7 @@ static float Teleport_Ahead(float a, float b)
  * has the player touch them all, and the last decides. It comes to them by
  * their numbers, but for those its area nodes keep apart.
  */
-static entity Teleport_At(.float kind, vector org)
+static entity Teleport_At(.float kind, vector org, float near)
 {
 	float nearest = TELEPORT_FAR;
 	float gap;
@@ -121,7 +129,7 @@ static entity Teleport_At(.float kind, vector org)
 		if (vlen(org - push_clear_org) < push_clear_gap)
 			return world;
 	}
-	else if (vlen(org - clear_org) < clear_gap)
+	else if (vlen(org - clear_org) + near < clear_gap)
 		return world;
 
 	for (entity t = world; (t = findfloat(t, kind, TRUE)); )
@@ -129,6 +137,9 @@ static entity Teleport_At(.float kind, vector org)
 		under = t.tele_lo - org;
 		over = org - t.tele_hi;
 		gap = max(under_x, under_y, under_z, over_x, over_y, over_z);
+
+		if (near && t.entnum == hold_number && gap <= near)
+			return t;
 
 		if (gap <= 0 && (!last || t.entnum > last.entnum))
 			last = t;
@@ -239,16 +250,27 @@ void Teleport_ReplayBegin(float count)
  * teleporter they are put at its exit, sent on its way out and off the ground,
  * as the server does it. The first time the replay takes them through one the
  * view turns with them, and the flash and the sound are made.
+ *
+ * News of the server that has them a few units further back can leave the
+ * command that took them just short of the teleporter, and the next one takes
+ * them: they would be back at the way in for a frame, and out again. So for a
+ * moment the one shown last takes them from a little further off: with the
+ * command that took them and those after it, as an earlier one would have them
+ * out before their time, and further on than they were shown.
  */
-float Teleport_Take(entity e)
+float Teleport_Take(entity e, float frame)
 {
 	vector from = e.origin;
 	entity t;
+	float near = 0;
 
 	if (!autocvar_cl_predict_teleport)
 		return FALSE;
 
-	t = Teleport_At(is_teleporter, from);
+	if (cltime < hold_until && frame >= hold_frame && Teleport_Ahead(turned, replay_count))
+		near = TELEPORT_HOLD_NEAR;
+
+	t = Teleport_At(is_teleporter, from, near);
 
 	if (!t)
 		return FALSE;
@@ -263,6 +285,9 @@ float Teleport_Take(entity e)
 	if (Teleport_Ahead(replay_count, turned))
 	{
 		turned = replay_count;
+		hold_number = t.entnum;
+		hold_until = cltime + TELEPORT_HOLD_TIME;
+		hold_frame = frame;
 		Teleport_Turn(t.tele_angles);
 		Teleport_Show(from, t.tele_exit);
 
@@ -290,7 +315,7 @@ float Push_Take(entity e)
 	if (!has_push)
 		return FALSE;
 
-	entity t = Teleport_At(is_push, e.origin);
+	entity t = Teleport_At(is_push, e.origin, 0);
 
 	if (!t)
 		return FALSE;

@@ -624,7 +624,7 @@ void Move_Step(float frame)
 		runstandardplayerphysics(sim);
 
 		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))
-			sim_teleported = Teleport_Take(sim);
+			sim_teleported = Teleport_Take(sim, frame);
 
 		if (!sim_teleported && !(base_flags & MOVEINFO_NOTELEPORT))
 			pushed = Push_Take(sim);
