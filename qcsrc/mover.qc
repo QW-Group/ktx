@@ -496,6 +496,12 @@ void Mover_ReplayClear(entity e)
 	}
 }
 
+// Where this brush will be drawn once the replay is over.
+vector Mover_DrawOrigin(entity m)
+{
+	return Mover_OriginAt(m, mover_now);
+}
+
 // And back where they are on this frame.
 void Mover_ReplayEnd(void)
 {
