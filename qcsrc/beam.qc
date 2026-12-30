@@ -66,7 +66,6 @@ static void Beam_Retract(void)
 void Beam_Draw(void)
 {
 	vector start, end;
-	float contents;
 
 	if (cltime >= beam_until || Beam_ServerLive()
 		|| !Pred_WeaponEnabled() || !player_playable)
@@ -84,15 +83,6 @@ void Beam_Draw(void)
 	 */
 	start = pmove_org + move_view_shift;
 	start_z += bound(-7, cvar("v_viewheight"), 4);
-
-	// A discharge underwater is not a beam; the server handles that case and we
-	// would only draw a bolt that never existed.
-	contents = pointcontents(start);
-	if (contents == CONTENT_WATER || contents == CONTENT_SLIME || contents == CONTENT_LAVA)
-	{
-		Beam_Retract();
-		return;
-	}
 
 	makevectors(view_angles);
 	end = start + v_forward * BEAM_RANGE;

@@ -113,7 +113,15 @@ float Sound_Consume(string soundname, float channel)
 		if (tokens[i].chan != channel && tokens[i].chan != CHAN_AUTO)
 			continue;
 
-		tokens[i].expires = 0;
+		/*
+		 * The lightning gun's comes round again for as long as it fires, and the
+		 * server and we each time it by a clock of our own: every 0.6 s here is
+		 * at times 0.7 s there. So they do not go one to one, and one of ours
+		 * stands for all of the server's until it is forgotten.
+		 */
+		if (soundname != "weapons/lhit.wav")
+			tokens[i].expires = 0;
+
 		return TRUE;
 	}
 

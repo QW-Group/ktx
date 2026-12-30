@@ -488,6 +488,10 @@ char* make_dots(char *dots, size_t dots_len, size_t cmd_max_len, const char *cmd
 #define PRDFL_MIDAIR   1
 #define PRDFL_COILGUN  2
 #define PRDFL_YAWNMODE 4
+#define PRDFL_NOGRENADES 8
+#define PRDFL_DISCHARGE 16
+#define PRDFL_HOLDFIRE 32
+#define PRDFL_AUTO_LG 64
 #define PRDFL_FORCEOFF 255
 
 /*
@@ -622,6 +626,7 @@ void SpectatorThink(void);
 // weapons.c
 extern int impulse;
 float W_BestWeapon(void);
+int W_NextWeapon(gedict_t *p, int *predflags);
 void W_Precache(void);
 void W_SetCurrentAmmo(void);
 void SpawnBlood(vec3_t, float);
