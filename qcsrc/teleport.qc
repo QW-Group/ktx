@@ -267,8 +267,11 @@ float Teleport_Take(entity e, float frame)
 	if (!autocvar_cl_predict_teleport)
 		return FALSE;
 
-	if (cltime < hold_until && frame >= hold_frame && Teleport_Ahead(turned, replay_count))
-		near = TELEPORT_HOLD_NEAR;
+	if (cltime < hold_until)
+	{
+		if (frame >= hold_frame && Teleport_Ahead(turned, replay_count))
+			near = TELEPORT_HOLD_NEAR;
+	}
 
 	t = Teleport_At(is_teleporter, from, near);
 
