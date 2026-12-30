@@ -531,7 +531,7 @@ static void Move_Note(float frame)
  * first new command holds its own against. What a landing does to their speed
  * is done on every command, heard or not.
  */
-static void Move_Footing(float frame, float jumped)
+static void Move_Footing(float frame, float jumped, float pushed)
 {
 	float fell = sim_last_vz;
 	float landed = (fell < LAND_SPEED) && (sim.flags & FL_ONGROUND);
@@ -561,6 +561,9 @@ static void Move_Footing(float frame, float jumped)
 
 		if (landed)
 			MoveSound_Land(fell, feet);
+
+		if (pushed)
+			MoveSound_Push();
 	}
 
 	sim_wet = wet;
@@ -605,7 +608,7 @@ void Move_Step(float frame)
 
 	if (sim_running)
 	{
-		float guarded, jumps;
+		float guarded, jumps, pushed = FALSE;
 
 		sim_clock += input_timelength;
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
@@ -623,6 +626,12 @@ void Move_Step(float frame)
 		if (frame < clientcommandframe && !(base_flags & MOVEINFO_NOTELEPORT))
 			sim_teleported = Teleport_Take(sim);
 
+		if (!sim_teleported && !(base_flags & MOVEINFO_NOTELEPORT))
+			pushed = Push_Take(sim);
+
+		if (pushed)
+			sim_applied = TRUE;
+
 		// nothing is drawn off across a teleporter
 		if (sim_teleported)
 		{
@@ -631,7 +640,7 @@ void Move_Step(float frame)
 		}
 
 		if (frame < clientcommandframe)
-			Move_Footing(frame, jumps);
+			Move_Footing(frame, jumps, pushed);
 
 		smooth_span += input_timelength;
 		Move_SmoothAt(frame);

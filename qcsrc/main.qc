@@ -67,6 +67,10 @@ void CSQC_Ent_Update(float isnew)
 		Teleport_Parse(isnew);
 		break;
 
+	case ENT_PUSH:
+		Push_Parse();
+		break;
+
 	default:
 		// Anything else means our idea of the stream has diverged from the
 		// server's, and every following byte is garbage.

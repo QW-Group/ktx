@@ -1,8 +1,9 @@
 /*
  * The sounds the player makes as they move, which the replay predicts: a jump
- * from the ground, a landing from a fall, and their feet going into water,
- * slime or lava and coming out. PlayerJump, CheckLand and WaterMove are the
- * server's side of them, and each is asked for here as it is there.
+ * from the ground, a landing from a fall, their feet going into water, slime
+ * or lava and coming out, and the wind of a push. PlayerJump, CheckLand,
+ * WaterMove and trigger_push_touch are the server's side of them, and each is
+ * asked for here as it is there.
  *
  * A sound is played as the replay first comes to the command it happens in,
  * and the server's copy of it, a round trip later, is dropped; see
@@ -14,7 +15,9 @@
  */
 
 const float		LAND_SPEED		= -300;	// a landing from a fall faster than this is heard
+const float		WIND_AGAIN		= 1.5;	// how long it is until the wind of a push is heard again
 
+static float	wind_next;		// when that is
 static entity	own_voice;		// plays the player's sounds while a copy is awaited
 
 void MoveSound_Init(void)
@@ -27,6 +30,7 @@ void MoveSound_Init(void)
 	precache_sound("player/slimbrn2.wav");
 	precache_sound("player/inlava.wav");
 	precache_sound("misc/outwater.wav");
+	precache_sound("ambience/windfly.wav");
 	precache_sound("misc/null.wav");
 
 	own_voice = spawn();
@@ -76,6 +80,18 @@ void MoveSound_Land(float speed, float feet)
 		Sound_PlayPredictedOwn("player/land.wav", CHAN_VOICE);
 }
 
+// Something pushes the player, as a jump pad does.
+void MoveSound_Push(void)
+{
+	if (cltime < wind_next)
+		return;
+
+	wind_next = cltime + WIND_AGAIN;
+
+	if (autocvar_cl_predict_sound)
+		Sound_PlayPredictedOwn("ambience/windfly.wav", CHAN_AUTO);
+}
+
 /*
  * The server is about to play a sound. Returns true for one the engine is not
  * to play: the copy of a sound of ours, or one that is played here because
@@ -85,6 +101,9 @@ float MoveSound_Server(float entnum, float channel, string sample, float vol)
 {
 	if (entnum != player_localentnum)
 		return FALSE;
+
+	if (sample == "ambience/windfly.wav")
+		return Sound_Consume(sample, channel);
 
 	if (channel != CHAN_VOICE && channel != CHAN_BODY)
 		return FALSE;

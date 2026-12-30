@@ -32,6 +32,8 @@ const float TELEPORT_ECHO_TTL	= 1;
 const float TELEPORT_ECHO_NEAR	= 64;
 
 .float	is_teleporter;
+.float	is_push;		// a jump pad, or the wind; it has a box as well
+.vector	push_vel;		// how fast it sends a player
 .vector	tele_lo;		// a player whose origin is in this box is taken
 .vector	tele_hi;
 .vector	tele_exit;		// ... and put here,
@@ -51,6 +53,9 @@ static float	replay_count;	// the count as far as the replay has got
 const float TELEPORT_FAR		= 1000000;	// further than any map goes
 const float TELEPORT_CLEAR_SLOP	= 1;		// more than the sums can be out by
 
+static float has_push;
+static vector push_clear_org;
+static float push_clear_gap;
 static vector	clear_org;
 static float	clear_gap;		// 0 while nothing is known, as when the server tells of one
 
@@ -97,18 +102,29 @@ static float Teleport_Ahead(float a, float b)
 	return d && d < 128;
 }
 
-// Of overlapping triggers the last one touched by the server decides.
-static entity Teleport_At(vector org)
+/*
+ * The trigger of this kind that a player whose origin this is touches, or world.
+ * Where they overlap, as the two at the top of aerowalk's shaft do, the server
+ * has the player touch them all, and the last decides. It comes to them by
+ * their numbers, but for those its area nodes keep apart.
+ */
+static entity Teleport_At(.float kind, vector org)
 {
 	float nearest = TELEPORT_FAR;
-	vector under, over;
 	float gap;
+	vector under, over;
 	entity last = world;
+	float pad = (kind == is_push);
 
-	if (vlen(org - clear_org) < clear_gap)
+	if (pad)
+	{
+		if (vlen(org - push_clear_org) < push_clear_gap)
+			return world;
+	}
+	else if (vlen(org - clear_org) < clear_gap)
 		return world;
 
-	for (entity t = world; (t = findfloat(t, is_teleporter, TRUE)); )
+	for (entity t = world; (t = findfloat(t, kind, TRUE)); )
 	{
 		under = t.tele_lo - org;
 		over = org - t.tele_hi;
@@ -122,8 +138,16 @@ static entity Teleport_At(vector org)
 	if (last)
 		return last;
 
-	clear_org = org;
-	clear_gap = nearest - TELEPORT_CLEAR_SLOP;
+	if (pad)
+	{
+		push_clear_org = org;
+		push_clear_gap = nearest - TELEPORT_CLEAR_SLOP;
+	}
+	else
+	{
+		clear_org = org;
+		clear_gap = nearest - TELEPORT_CLEAR_SLOP;
+	}
 	return world;
 }
 
@@ -224,7 +248,7 @@ float Teleport_Take(entity e)
 	if (!autocvar_cl_predict_teleport)
 		return FALSE;
 
-	t = Teleport_At(from);
+	t = Teleport_At(is_teleporter, from);
 
 	if (!t)
 		return FALSE;
@@ -246,6 +270,32 @@ float Teleport_Take(entity e)
 			print(sprintf("teleport: the replay took the player out at %s\n", vtos(t.tele_exit)));
 	}
 
+	return TRUE;
+}
+
+void Push_Parse(void)
+{
+	self.tele_lo = Read_Coords();
+	self.tele_hi = Read_Coords();
+	self.push_vel = Read_Floats();
+	self.is_push = TRUE;
+	has_push = TRUE;
+	push_clear_gap = 0;
+}
+
+// A command has left the replayed player where they are. What pushes them
+// there sets their velocity, as trigger_push_touch() does on the server.
+float Push_Take(entity e)
+{
+	if (!has_push)
+		return FALSE;
+
+	entity t = Teleport_At(is_push, e.origin);
+
+	if (!t)
+		return FALSE;
+
+	e.velocity = t.push_vel;
 	return TRUE;
 }
 
