@@ -73,6 +73,9 @@ static float	clear_gap;		// 0 while nothing is known, as when the server tells o
  */
 static float	turn_fresh;
 static vector	turn_angles;
+static float	server_turns;
+// The count is a byte. At most 127 turns can be ahead of the server.
+static vector	turn_delta[128];
 
 // What the server has yet to send of the last teleport shown here.
 static float	echo_until;
@@ -210,6 +213,7 @@ void Teleport_Base(float count, vector org, float isnew)
 	float best = 0;
 	float d;
 
+	server_turns = count;
 	// what the count stood at before this player was ours to turn
 	if (isnew)
 		turned = count;
@@ -291,6 +295,7 @@ float Teleport_Take(entity e, float frame)
 		hold_number = t.entnum;
 		hold_until = cltime + TELEPORT_HOLD_TIME;
 		hold_frame = frame;
+		turn_delta[turned & 127] = getproperty(VF_CL_VIEWANGLES) - t.tele_angles;
 		Teleport_Turn(t.tele_angles);
 		Teleport_Show(from, t.tele_exit);
 
@@ -335,8 +340,24 @@ float Push_Take(entity e)
  */
 void Teleport_ReplayEnd(void)
 {
-	if (Teleport_Ahead(turned, replay_count))
-		turned = replay_count;
+	if (!Teleport_Ahead(turned, replay_count))
+		return;
+
+	vector angles = getproperty(VF_CL_VIEWANGLES);
+	while (turned != replay_count)
+	{
+		angles += turn_delta[turned & 127];
+		turned = (turned - 1) & 255;
+	}
+
+	Teleport_Turn(angles);
+}
+
+// A forced angle belongs to the server, even if the last replay ended in death.
+void Teleport_ForgetTurn(void)
+{
+	turned = server_turns;
+	turn_fresh = FALSE;
 }
 
 // After the view is made: see turn_fresh.
