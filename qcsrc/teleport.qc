@@ -75,7 +75,7 @@ static float	turn_fresh;
 static vector	turn_angles;
 static float	server_turns;
 // The count is a byte. At most 127 turns can be ahead of the server.
-static vector	turn_delta[128];
+static vector	turn_delta[16];
 
 // What the server has yet to send of the last teleport shown here.
 static float	echo_until;
@@ -295,7 +295,7 @@ float Teleport_Take(entity e, float frame)
 		hold_number = t.entnum;
 		hold_until = cltime + TELEPORT_HOLD_TIME;
 		hold_frame = frame;
-		turn_delta[turned & 127] = getproperty(VF_CL_VIEWANGLES) - t.tele_angles;
+		turn_delta[turned & 15] = getproperty(VF_CL_VIEWANGLES) - t.tele_angles;
 		Teleport_Turn(t.tele_angles);
 		Teleport_Show(from, t.tele_exit);
 
@@ -344,11 +344,14 @@ void Teleport_ReplayEnd(void)
 		return;
 
 	vector angles = getproperty(VF_CL_VIEWANGLES);
-	while (turned != replay_count)
+	float remaining = 16;
+	while (turned != replay_count && remaining > 0)
 	{
-		angles += turn_delta[turned & 127];
+		angles += turn_delta[turned & 15];
 		turned = (turned - 1) & 255;
+		remaining = remaining - 1;
 	}
+	turned = replay_count;
 
 	Teleport_Turn(angles);
 }
