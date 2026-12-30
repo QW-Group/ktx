@@ -87,6 +87,12 @@ void Mover_Init(void)
 	mover_run = 1;
 }
 
+// The server's time now, by that clock.
+float Mover_Time(void)
+{
+	return mover_clock_have ? cltime + mover_clock_ahead : time;
+}
+
 // Where a mover is at server time t.
 vector Mover_OriginAt(entity e, float t)
 {
@@ -133,7 +139,7 @@ void Mover_Parse(float isnew)
 	}
 
 	// where it is by the clock of the last frame; Mover_Frame moves it on
-	setorigin(self, Mover_OriginAt(self, mover_clock_have ? mover_now : time));
+	setorigin(self, Mover_OriginAt(self, Mover_Time()));
 	self.mover_rest = 0;
 }
 
