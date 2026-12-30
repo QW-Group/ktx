@@ -197,6 +197,9 @@ void HandOffMover(gedict_t *mover)
 	}
 
 	ExtFieldSetSendEntity(mover, (func_t) SendEntity_Mover);
+	// wherever they are: a client is through a teleporter a round trip before the
+	// server sends what is at the other end, and a floor there would be missing
+	ExtFieldSetPvsFlags(mover, 3);
 }
 
 /*
