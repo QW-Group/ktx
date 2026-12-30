@@ -35,6 +35,8 @@
  * goes next. This is mover_run for one that has, and 0 for one that has not.
  */
 .float	mover_rest;
+.entity	replay_next;	// brushes repositioned for this replay
+static entity replay_movers;
 .float	mover_held;		// how long the player has held it up in this replay
 
 static float	mover_replay_time;	// the server time the replay has them at
@@ -382,11 +384,8 @@ void Mover_ReplayTo(float t, entity e)
 
 	mover_replay_time = t;
 
-	for (m = world; (m = findfloat(m, is_mover, TRUE)); )
+	for (m = replay_movers; m; m = m.replay_next)
 	{
-		if (m.mover_rest == mover_run && !m.mover_held && t >= m.mover_t1)
-			continue;
-
 		to = Mover_OriginAt(m, t - m.mover_held);
 
 		if (to == m.origin)
@@ -446,10 +445,13 @@ float Mover_Active(float start)
 // The movers are put where they are at server time t, taking nobody along.
 void Mover_PutAt(float t)
 {
+	replay_movers = world;
 	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
 	{
 		if (m.mover_rest == mover_run && !m.mover_held && t >= m.mover_t1)
 			continue;
+		m.replay_next = replay_movers;
+		replay_movers = m;
 		m.mover_rest = 0;
 		m.mover_held = 0;
 		setorigin(m, Mover_OriginAt(m, t));
@@ -482,6 +484,13 @@ void Mover_ReplayClear(entity e)
 		if (!trace_startsolid || !m.is_mover)
 			return;
 
+		// An overlap can require backing up a brush already at rest.
+		if (m.mover_rest == mover_run)
+		{
+			m.replay_next = replay_movers;
+			replay_movers = m;
+			m.mover_rest = 0;
+		}
 		m.mover_held += MOVER_BACK_STEP;
 		setorigin(m, Mover_OriginAt(m, mover_replay_time - m.mover_held));
 	}
@@ -490,5 +499,9 @@ void Mover_ReplayClear(entity e)
 // And back where they are on this frame.
 void Mover_ReplayEnd(void)
 {
-	Mover_PutAt(mover_now);
+	for (entity m = replay_movers; m; m = m.replay_next)
+	{
+		m.mover_held = 0;
+		setorigin(m, Mover_OriginAt(m, mover_now));
+	}
 }
