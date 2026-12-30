@@ -97,33 +97,33 @@ static float Teleport_Ahead(float a, float b)
 	return d && d < 128;
 }
 
-// The teleporter that takes a player whose origin this is, or world.
+// Of overlapping triggers the last one touched by the server decides.
 static entity Teleport_At(vector org)
 {
 	float nearest = TELEPORT_FAR;
 	vector under, over;
 	float gap;
+	entity last = world;
 
 	if (vlen(org - clear_org) < clear_gap)
 		return world;
 
 	for (entity t = world; (t = findfloat(t, is_teleporter, TRUE)); )
 	{
-		// how far outside its box they are, along the axis that is the most
 		under = t.tele_lo - org;
 		over = org - t.tele_hi;
 		gap = max(under_x, under_y, under_z, over_x, over_y, over_z);
 
-		if (gap <= 0)
-			return t;
-
+		if (gap <= 0 && (!last || t.entnum > last.entnum))
+			last = t;
 		if (gap < nearest)
 			nearest = gap;
 	}
+	if (last)
+		return last;
 
 	clear_org = org;
 	clear_gap = nearest - TELEPORT_CLEAR_SLOP;
-
 	return world;
 }
 
