@@ -137,6 +137,32 @@ void Mover_Parse(float isnew)
 	self.mover_rest = 0;
 }
 
+// A settled grenade has no velocity of its own. Carry its last sample
+// from the brush's position then to the position used for this frame.
+vector Mover_GrenadeOrigin(entity grenade)
+{
+	vector org = grenade.s_origin;
+
+	for (entity m = world; (m = findfloat(m, is_mover, TRUE)); )
+	{
+		if (m.mover_t0 == m.mover_t1)
+			continue;
+
+		vector at = org + m.origin - Mover_OriginAt(m, grenade.s_time);
+		vector local = at - m.origin;
+		if (local_x < m.mins_x || local_x > m.maxs_x
+			|| local_y < m.mins_y || local_y > m.maxs_y
+			|| local_z < m.mins_z - 1 || local_z > m.maxs_z + 1)
+			continue;
+
+		traceline(at + '0 0 1', at - '0 0 1', MOVE_NOMONSTERS, grenade);
+		if (!trace_startsolid && trace_ent == m && trace_plane_normal_z > 0.7)
+			return at;
+	}
+
+	return org;
+}
+
 // The mover of ours that has this entity number, or world for 0 or none.
 static entity Mover_Numbered(float num)
 {
