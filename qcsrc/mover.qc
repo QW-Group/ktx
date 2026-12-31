@@ -149,10 +149,10 @@ vector Mover_GrenadeOrigin(entity grenade)
 			continue;
 
 		vector at = org + m.origin - Mover_OriginAt(m, grenade.s_time);
-		vector local = at - m.origin;
-		if (local_x < m.mins_x || local_x > m.maxs_x
-			|| local_y < m.mins_y || local_y > m.maxs_y
-			|| local_z < m.mins_z - 1 || local_z > m.maxs_z + 1)
+		vector relative = at - m.origin;
+		if (relative_x < m.mins_x || relative_x > m.maxs_x
+			|| relative_y < m.mins_y || relative_y > m.maxs_y
+			|| relative_z < m.mins_z - 1 || relative_z > m.maxs_z + 1)
 			continue;
 
 		traceline(at + '0 0 1', at - '0 0 1', MOVE_NOMONSTERS, grenade);
