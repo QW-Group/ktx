@@ -708,7 +708,7 @@ void Move_ReplayEnd(void)
 	if (sim_running)
 	{
 		entity ride = world;
-		vector rode, shift = '0 0 0';
+		vector rode = '0 0 0', shift = '0 0 0';
 
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
