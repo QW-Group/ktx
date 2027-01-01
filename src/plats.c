@@ -148,10 +148,6 @@ void plat_center_touch(void)
 	{
 		plat_go_up();
 	}
-	else if (self->state == STATE_TOP)
-	{
-		self->s.v.nextthink = self->s.v.ltime + 1;	// delay going down
-	}
 }
 
 void plat_outside_touch(void)
