@@ -193,7 +193,10 @@ void CSQC_UpdateView(float vwidth, float vheight, float notmenu)
 float CSQC_Parse_SetAngles(vector angles, float isdelta)
 {
 	if (!isdelta)
+	{
+		Teleport_ForgetTurn();
 		Pred_Turned(angles);
+	}
 
 	return FALSE;
 }
