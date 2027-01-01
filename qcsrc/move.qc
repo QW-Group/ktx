@@ -124,10 +124,10 @@ static vector	smooth_org;		// where the replay left the player after it
 static entity	smooth_ride;	// the plat, door or train of ours they stood on then, or world,
 static vector	smooth_rode;	// ... and where that was; see Move_Carried
 static float	smooth_span;	// how long the commands replayed so far run for
-static entity	drawn_ride;
-static vector	drawn_shift;
 static vector	smooth_off;		// how far from where the replay has them the player is drawn
 static float	smooth_time;	// when that was last brought down
+static entity	drawn_ride;
+static vector	drawn_shift;
 
 /*
  * For cl_predict_debug, told of once a second: how far from where the engine
@@ -644,17 +644,17 @@ void Move_Step(float frame)
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
 		jumps = Move_Jumps(guarded);
 
+		if (sim_movers)
+		{
+			sim_time += input_timelength;
+			Mover_ReplayTo(sim_time, sim);
+		}
+
 		// a jump the server discards: its physics takes this speed as a jump already held
 		if (guarded && (input_buttons & BUTTON_JUMP))
 		{
 			sim.velocity_z = -270;
 			sim.pmove_flags |= PMF_JUMP_HELD;
-		}
-
-		if (sim_movers)
-		{
-			sim_time += input_timelength;
-			Mover_ReplayTo(sim_time, sim);
 		}
 
 		runstandardplayerphysics(sim);
@@ -730,6 +730,7 @@ void Move_ReplayEnd(void)
 		if (sim_movers)
 		{
 			Mover_ReplayEnd();
+			sim_movers = FALSE;
 			org = Move_Carried(org, ride, rode);
 		}
 
