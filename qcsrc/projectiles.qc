@@ -79,6 +79,10 @@ float Mover_Time(void);	// from mover.qc
 .float	handoff_from;
 .float	handoff_until;
 .vector	handoff_delta;
+.float	handoff_guard;		// only our rockets ahead of the server
+.float	handoff_linear;		// use one linear window on approach to a static wall
+.float	handoff_contact_until;	// fade the last safe point, then hide until removal
+.float	handoff_hold_until;	// short visual hold while the contact is unconfirmed
 
 // ==========================================================================
 // Trails
@@ -480,16 +484,17 @@ static inline vector Projectile_LinearOrigin(entity e)
 // Ease out whatever disagreement was left when we took over a prediction.
 static vector Projectile_Smoothed(vector authoritative)
 {
-	float frac, ease;
+	float frac;
 
 	if (cltime >= self.handoff_until)
 		return authoritative;
 
 	frac = (cltime - self.handoff_from) / (self.handoff_until - self.handoff_from);
 	frac = bound(0, frac, 1);
-	ease = frac * frac * (3 - 2 * frac);
+	if (!self.handoff_linear)
+		frac = frac * frac * (3 - 2 * frac);
 
-	return authoritative - self.handoff_delta * (1 - ease);
+	return authoritative - self.handoff_delta * (1 - frac);
 }
 
 // from knock.qc
@@ -601,10 +606,94 @@ static void Projectile_MoveServerGrenade(void)
 	setorigin(self, Projectile_Smoothed(org));
 }
 
-// Everything else flies straight, so carry it on from the last known position.
-static void Projectile_MoveServerLinear(void)
+// Cover a short wait for the server with the last safe model, not a predicted
+// explosion. A delayed or missing event must not leave a permanent model.
+const float HANDOFF_CONTACT_FADE = 0.2;
+const float HANDOFF_CONTACT_HOLD = 0.02;
+static float Projectile_MoveServerLinear(void)
 {
-	setorigin(self, Projectile_Smoothed(Projectile_LinearOrigin(self)));
+	vector authoritative = Projectile_LinearOrigin(self);
+	vector org = Projectile_Smoothed(authoritative);
+
+	if (self.handoff_guard)
+	{
+		if (self.handoff_contact_until)
+		{
+			if (cltime >= self.handoff_contact_until)
+				return FALSE;
+
+			// A mover can cover even a stationary model during the fade.
+			traceline(self.origin, self.origin, MOVE_NOMONSTERS, self);
+			if (trace_startsolid || trace_allsolid || trace_fraction < 1)
+				return FALSE;
+
+			self.alpha = min(1, (self.handoff_contact_until - cltime) / HANDOFF_CONTACT_FADE);
+			return TRUE;
+		}
+
+		// Keep the last point as the anchor until the path clears. The
+		// extrapolated server point may already be beyond the obstruction.
+		traceline(self.origin, org, MOVE_NOMONSTERS, self);
+		// A start within DIST_EPSILON of a surface also gives a fraction of 0
+		// without being in it. Against the world that is an ordinary contact; a
+		// box entity reports the same from the inside, so those stay hidden.
+		if (trace_startsolid || trace_allsolid
+			|| (trace_fraction <= 0 && (trace_ent != world || trace_networkentity)))
+		{
+			self.trail_started = FALSE;
+			return FALSE;
+		}
+		if (trace_fraction < 1)
+		{
+			vector contact = trace_endpos;
+			vector normal = trace_plane_normal;
+			// The trace endpoint can be backed off from the actual surface.
+			vector past = contact + normalize(org - self.origin) * min(1, vlen(org - contact));
+			float sky = (pointcontents(contact) == CONTENT_SKY || pointcontents(past) == CONTENT_SKY);
+			self.trail_started = FALSE;
+			if (sky)
+				return FALSE;
+
+			// Keep an expired hold hidden until a clear sweep resets it.
+			if (self.handoff_hold_until && cltime >= self.handoff_hold_until)
+				return FALSE;
+
+			// Only a clean world hit on both paths can retire the visual.
+			// A moving brush can clear the path again on the next frame.
+			if (trace_ent == world && !trace_networkentity)
+			{
+				traceline(authoritative, org, MOVE_NOMONSTERS, self);
+				if (trace_fraction < 1 && pointcontents(trace_endpos) == CONTENT_SKY)
+					return FALSE;
+				if (!trace_startsolid && !trace_allsolid && trace_fraction > 0
+					&& trace_fraction < 1 && trace_ent == world && !trace_networkentity
+					&& vlen(trace_endpos - contact) <= 1 && trace_plane_normal * normal >= 0.99)
+				{
+					// Keep the previous point. Never carry the model through the wall.
+					self.handoff_contact_until = cltime + HANDOFF_CONTACT_FADE;
+					self.alpha = 1;
+					return TRUE;
+				}
+			}
+			// The first sweep started clear. Keep only that anchor briefly;
+			// never advance through an unconfirmed wall or moving brush.
+			if (!self.handoff_hold_until)
+				self.handoff_hold_until = cltime + HANDOFF_CONTACT_HOLD;
+			return cltime < self.handoff_hold_until;
+		}
+		self.handoff_hold_until = 0;
+
+		// The last trail point can be older than the last drawn point.
+		if (self.trail_started)
+		{
+			traceline(self.trail_org, org, MOVE_NOMONSTERS, self);
+			if (trace_startsolid || trace_allsolid || trace_fraction < 1)
+				self.trail_org = org;
+		}
+	}
+
+	setorigin(self, org);
+	return TRUE;
 }
 
 // ==========================================================================
@@ -756,7 +845,16 @@ static float Projectile_Predraw(void)
 	}
 	else
 	{
-		Projectile_MoveServerLinear();
+		if (!Projectile_MoveServerLinear())
+			return PREDRAW_NEXT;
+
+		// No new trail or rocket light while the model is held at contact.
+		if (self.handoff_contact_until || self.handoff_hold_until)
+		{
+			if (vlen(self.origin - getproperty(VF_ORIGIN)) < TOO_CLOSE_RADIUS)
+				return PREDRAW_NEXT;
+			return Projectile_Draw();
+		}
 	}
 
 	// Level 2 traces the first few frames of flight; level 1 keeps to the events
@@ -1061,7 +1159,6 @@ static void Projectile_TakeOver(entity server_proj, vector server_origin)
 	server_proj.trail_started = best.trail_started;
 
 	server_proj.handoff_from = cltime;
-	server_proj.handoff_until = cltime + ease;
 	server_proj.handoff_delta = server_origin - smooth_from;
 
 	/*
@@ -1080,8 +1177,35 @@ static void Projectile_TakeOver(entity server_proj, vector server_origin)
 			server_proj.handoff_delta -= aside;
 			server_proj.trail_org += aside;
 		}
+
+		// Smoothstep peaks at 1.5 times the average correction. Extending
+		// the window to 12 flight times targets 7/8 speed until the cap.
+		// Keep the original drawing path when the window does not grow.
+		par = server_proj.handoff_delta * dir;
+		if (autocvar_cl_predict_projectiles && (best.modelflags & MF_ROCKET) && par < 0)
+		{
+			float extended = min(0.6, -12 * par / speed);
+			if (extended > ease)
+			{
+				ease = extended;
+				server_proj.handoff_guard = TRUE;
+
+				// A static wall inside the extended window calls for a linear
+				// approach. Use a single deadline so no smoothstep offset can
+				// return once the linear correction has reached zero.
+				traceline(server_origin, server_origin + server_proj.s_velocity * ease,
+				          MOVE_NOMONSTERS, server_proj);
+				if (!trace_startsolid && !trace_allsolid && trace_fraction > 0
+					&& trace_fraction < 1 && trace_ent == world && !trace_networkentity)
+				{
+					server_proj.handoff_linear = TRUE;
+					ease = min(ease, -8 * par / speed);
+				}
+			}
+		}
 	}
 
+	server_proj.handoff_until = cltime + ease;
 	remove(best);
 
 	if (autocvar_cl_predict_debug)
