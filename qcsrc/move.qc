@@ -304,7 +304,7 @@ static float Move_Feet(void)
 }
 
 // Whether they are in it to the waist, asked where the server's physics asks it.
-static float Move_Swimming(void)
+float Move_Swimming(void)
 {
 	if (Move_Feet() > CONTENT_WATER)
 		return FALSE;
