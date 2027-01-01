@@ -81,7 +81,7 @@ static qbool MoverMoving(gedict_t *mover)
  * The server time of the frame the movers were last moved in, or are about to
  * be: their origin and ltime are as of it.
  */
-static float mover_frame_time;
+float mover_frame_time;
 
 /*
  * A plat, a door or a train handed to csprogs, which moves it on the client's

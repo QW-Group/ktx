@@ -1317,6 +1317,7 @@ typedef struct gedict_s
 	func_t client_think;
 	float client_thinkindex;
 	float client_ping;
+	float projectile_ping_until; // deadline for holding the last sent ping
 	float client_predflags;
 	float client_time_before;	// client_time as the command before this one left it
 	int client_sequence;		// sequence number of the command being run

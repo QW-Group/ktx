@@ -247,6 +247,7 @@ void WeaponState_Parse(float isnew)
 	 */
 	ws_state_frame = servercommandframe;
 	ws_have_state = TRUE;
+	Pred_Acknowledged(ws_state_frame);
 	ws_stale = FALSE;
 
 	// the movement discards a jump by the same clock; see Move_Clock
@@ -1058,13 +1059,15 @@ void WeaponState_Replay(void)
 	}
 
 	/*
-	 * Effects lag the newest prediction slightly, as the shown animation does,
-	 * so a shot's sound, its projectile and its animation all appear together;
-	 * see WeaponState_ShowPose.
+	 * Delay the effects to match the animation when there is enough input
+	 * buffered. With only one or two commands out, the server can beat us
+	 * to the shot. Show its effects now even if the pose follows a command later.
 	 */
 	threshold = bound(ws_state_frame + 1,
 	                  clientcommandframe - (autocvar_cl_predict_buffer + 1),
 	                  clientcommandframe - 1);
+	if (clientcommandframe - 1 - ws_state_frame <= 2)
+		threshold = clientcommandframe - 1;
 
 	ws_predicted = ws_server;
 	WeaponState_UpdateAmmo();
@@ -1075,7 +1078,7 @@ void WeaponState_Replay(void)
 	Hook_ReplayBegin();
 	Knock_ReplayBegin(ws_predicted.client_time);
 
-	// The frame being assembled now has not been sent, so it is not replayed.
+	// A frame that is still being assembled has not been sent, so it is left for below.
 	for (float f = ws_state_frame + 1; f < clientcommandframe; f++)
 	{
 		if (!Pred_InputState(f))
