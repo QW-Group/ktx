@@ -126,9 +126,11 @@ static qbool SendEntity_Mover(int sendflags)
 		/*
 		 * ltime is the mover's own clock, which stands still while something
 		 * blocks it. What is left of the move on that clock is what is left of
-		 * it from now on, as long as nothing does.
+		 * it from now on, as long as nothing does. One that is held up is sent
+		 * as standing: a client that took it on from here would have it inside
+		 * the player it is held up by, where their physics cannot move them.
 		 */
-		if (MoverMoving(self))
+		if (MoverMoving(self) && !self->mover_stalled)
 		{
 			VectorCopy(self->finaldest, dest);
 			arrival = now + (self->s.v.nextthink - self->s.v.ltime);
@@ -195,6 +197,9 @@ void HandOffMover(gedict_t *mover)
 	}
 
 	ExtFieldSetSendEntity(mover, (func_t) SendEntity_Mover);
+	// wherever they are: a client is through a teleporter a round trip before the
+	// server sends what is at the other end, and a floor there would be missing
+	ExtFieldSetPvsFlags(mover, 3);
 }
 
 /*

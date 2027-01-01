@@ -37,6 +37,8 @@
 static float	base_have;			// one has arrived
 static float	base_frame;
 static float	base_flags;			// MOVEINFO_*
+static float	base_time;			// the server time it was sent at
+static float	base_moved;			// ... and that of the frame its movers were last moved in; see Move_ReplayBegin
 static vector	base_org;
 static vector	base_vel;
 static float	base_ride;			// the number of the mover of ours they stood on, or 0,
@@ -62,6 +64,8 @@ static float	sim_applied;	// something has been done to them in this replay; see
 static float	sim_teleported;	// the command just replayed left them in a teleporter
 static float	sim_stale;		// they were to be moved, from a base this replay cannot use
 static float	sim_last_vz;	// their speed upwards as the command before left it; see Move_Footing
+static float	sim_movers;		// the movers go on with the commands of this replay; see Mover_ReplayTo
+static float	sim_time;		// ... and the server time they have got to
 static float	sim_wet;		// ... and whether it left their feet in water, slime or lava
 static float	sim_released;	// the server's FL_JUMPRELEASED, which a jump out of water does not clear
 static float	footing_frame;	// the newest command whose jump or landing has been heard
@@ -122,6 +126,8 @@ static vector	smooth_rode;	// ... and where that was; see Move_Carried
 static float	smooth_span;	// how long the commands replayed so far run for
 static vector	smooth_off;		// how far from where the replay has them the player is drawn
 static float	smooth_time;	// when that was last brought down
+static entity	drawn_ride;
+static vector	drawn_shift;
 
 /*
  * For cl_predict_debug, told of once a second: how far from where the engine
@@ -216,6 +222,8 @@ void Move_Parse(float isnew)
 
 	// The replay starts after the command this accounts for; see WeaponState_Parse.
 	base_frame = servercommandframe;
+	base_time = time;
+	base_moved = 0;
 	base_have = TRUE;
 
 	Teleport_Base(base_teleports, base_org, isnew);
@@ -240,6 +248,8 @@ void Move_Clock(float frame, float clock, float spawn)
 void Move_ResetSmoothing(void)
 {
 	smooth_frame = -1;
+	drawn_ride = world;
+	drawn_shift = '0 0 0';
 	smooth_off = '0 0 0';
 }
 
@@ -400,6 +410,7 @@ static vector Move_Smoothed(vector org)
 void Move_ReplayBegin(float frame)
 {
 	sim_running = FALSE;
+	sim_movers = FALSE;
 	sim_applied = FALSE;
 	sim_teleported = FALSE;
 	sim_stale = FALSE;
@@ -423,6 +434,25 @@ void Move_ReplayBegin(float frame)
 
 	setsize(sim, '-16 -16 -24', '16 16 32');
 	setorigin(sim, base_org);
+
+	// A rider stays with theirs as it is drawn, so for them all stay there.
+	if (!(base_flags & MOVEINFO_RIDE))
+	{
+		// A packet can go out between two of the server's frames, with the
+		// movers still where the last one left them. That frame's time is the
+		// one it gives. By the time it was sent at, one that pushes the player
+		// would already be inside them, where the physics holds them fast.
+		if (!base_moved)
+			base_moved = servertime ? servertime : base_time;
+
+		sim_movers = Mover_Active(base_moved);
+		if (sim_movers)
+		{
+			sim_time = base_time;
+			Mover_PutAt(base_moved);
+			Mover_ReplayClear(sim);
+		}
+	}
 
 	// One the server has standing on a plat, a door or a train of ours is
 	// carried on with it to where it is here, which is not quite where the
@@ -614,6 +644,12 @@ void Move_Step(float frame)
 		guarded = sim_clock - sim_spawn < RESPAWN_GUARD;
 		jumps = Move_Jumps(guarded);
 
+		if (sim_movers)
+		{
+			sim_time += input_timelength;
+			Mover_ReplayTo(sim_time, sim);
+		}
+
 		// a jump the server discards: its physics takes this speed as a jump already held
 		if (guarded && (input_buttons & BUTTON_JUMP))
 		{
@@ -637,6 +673,8 @@ void Move_Step(float frame)
 		{
 			sim_applied = TRUE;
 			smooth_off = '0 0 0';
+			drawn_ride = world;
+			drawn_shift = '0 0 0';
 		}
 
 		if (frame < clientcommandframe)
@@ -669,9 +707,33 @@ void Move_ReplayEnd(void)
 
 	if (sim_running)
 	{
-		org = Move_Smoothed(sim.origin);
+		entity ride = world;
+		vector rode = '0 0 0', shift = '0 0 0';
+
 		own_vel = sim.velocity;
 		own_flags = sim.flags;
+		if (sim_movers)
+		{
+			ride = Mover_Ridden(sim, base_ride);
+			rode = ride.origin;
+			if (ride != world)
+				shift = Mover_DrawOrigin(ride) - rode;
+		}
+
+		// Landing changes the clock used to draw the player. Ease out the
+		// difference, including if the next replay puts them back in the air.
+		if (sim_movers && own_prev && ride != drawn_ride)
+			smooth_off += drawn_shift - shift;
+		drawn_ride = ride;
+		drawn_shift = shift;
+		org = Move_Smoothed(sim.origin);
+		if (sim_movers)
+		{
+			Mover_ReplayEnd();
+			sim_movers = FALSE;
+			org = Move_Carried(org, ride, rode);
+		}
+
 		Teleport_ReplayEnd();
 	}
 	else if (!sim_stale || !own_prev)
