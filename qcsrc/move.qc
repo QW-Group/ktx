@@ -57,6 +57,7 @@ static float	base_splash_due[MOVEINFO_SPLASH_MASK];
 static vector	base_splash_org[MOVEINFO_SPLASH_MASK];
 
 static entity	sim;			// the player, as the replay moves them
+static entity	kept;			// a copy of sim, with all that the physics keeps in it; see Move_Keep
 static float	sim_running;	// they are being moved in this replay
 static float	sim_applied;	// something has been done to them in this replay; see check_org
 static float	sim_teleported;	// the command just replayed left them in a teleporter
@@ -151,6 +152,7 @@ static float	check_run;
 void Move_Init(void)
 {
 	sim = spawn();
+	kept = spawn();
 	view_ent = spawn();
 
 	base_have = FALSE;
@@ -670,6 +672,49 @@ void Move_ReplayEnd(void)
 	own_now = TRUE;
 	own_stale = !sim_running;
 	move_view_shift = org - pmove_org;
+}
+
+// On a plat, a door or a train of ours the player goes with it, on every frame.
+float Move_Riding(void)
+{
+	return base_ride;
+}
+
+/*
+ * Where the replay has the player after the last whole command. Until there is
+ * a new one, or news from the server, only the command still being put together
+ * has to be replayed again, from here; see WeaponState_ReplayStands.
+ */
+static float	kept_applied;
+static float	kept_last_vz;
+static float	kept_wet;
+static float	kept_released;
+static float	kept_clock;
+
+void Move_Keep(void)
+{
+	if (!sim_running)
+		return;
+
+	copyentity(sim, kept);
+	kept_applied = sim_applied;
+	kept_last_vz = sim_last_vz;
+	kept_wet = sim_wet;
+	kept_released = sim_released;
+	kept_clock = sim_clock;
+}
+
+void Move_Resume(void)
+{
+	if (!sim_running)
+		return;
+
+	copyentity(kept, sim);
+	sim_applied = kept_applied;
+	sim_last_vz = kept_last_vz;
+	sim_wet = kept_wet;
+	sim_released = kept_released;
+	sim_clock = kept_clock;
 }
 
 /*

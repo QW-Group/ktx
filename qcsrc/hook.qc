@@ -182,6 +182,11 @@ void Hook_FrameBegin(void)
 	hook_predicting = FALSE;
 }
 
+float Hook_Out(void)
+{
+	return hs.flags & HOOKINFO_OUT;
+}
+
 void Hook_ReplayBegin(void)
 {
 	hs = hs_server;
