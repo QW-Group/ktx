@@ -1122,6 +1122,8 @@ typedef struct gedict_s
 
 	qbool was_jump;
 	float jump_frametime;					// length of the command that set was_jump
+	qbool hop_held;							// a jump out of water has started with the button down, and it still is
+	float hop_left;							// teleport_time as the last command left it
 	qbool jump_button;						// the command's own button2, which PlayerJump clears as a jump starts
 
 // { wreg

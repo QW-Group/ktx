@@ -1805,7 +1805,8 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	 * it. FL_JUMPRELEASED is the other way round at the same points, except
 	 * that a broken ankle clears it without the button down, so the button is
 	 * asked too: the command's own, as PlayerJump clears button2 when a jump
-	 * starts.
+	 * starts. A jump out of water sets the engine's too and leaves the flag as
+	 * it was; see MovePrediction_NoteHop().
 	 */
 	if (owner->jump_button && !((int)owner->s.v.flags & FL_JUMPRELEASED))
 	{
@@ -1851,6 +1852,9 @@ static qbool MovePrediction_SendEntity(int sendflags)
 	WriteByte(MSG_CSQC, flags);
 	// how many teleporters have taken them and left the turn to this client
 	WriteByte(MSG_CSQC, owner->client_turns & 255);
+	// what is left of a jump out of water, in ms: the engine keeps it in teleport_time
+	WriteShort(MSG_CSQC, (int)bound(0, owner->s.v.teleport_time * 1000 + 0.5, 16383)
+			| (owner->hop_held ? 16384 : 0));
 
 	/*
 	 * Where they are goes as floats. A coord is rounded to an eighth of a unit
@@ -1865,7 +1869,7 @@ static qbool MovePrediction_SendEntity(int sendflags)
 
 	for (i = 0; i < 3; i++)
 	{
-		WriteCoord(MSG_CSQC, owner->s.v.velocity[i]);
+		WriteFloat(MSG_CSQC, owner->s.v.velocity[i]);
 	}
 
 	if (flags & MOVEINFO_RIDE)
@@ -1945,6 +1949,25 @@ static void MovePrediction_CreateEnt(void)
 	ExtFieldSetSendEntity(info, (func_t)MovePrediction_SendEntity);
 	ExtFieldSetPvsFlags(info, 3);
 	self->move_pred = info;
+}
+
+/*
+ * Whether the button of a jump out of water is still held. The engine starts
+ * such a jump by itself, with more left of it in teleport_time than the command
+ * before did.
+ */
+static void MovePrediction_NoteHop(void)
+{
+	if (!self->s.v.button2)
+	{
+		self->hop_held = false;
+	}
+	else if (self->s.v.teleport_time > self->hop_left)
+	{
+		self->hop_held = true;
+	}
+
+	self->hop_left = self->s.v.teleport_time;
 }
 
 // Called for a player once their command has been run.
@@ -4990,6 +5013,7 @@ static void PlayerWeaponThink(void)
 // What a command decides once it has moved the player, up to the weapon frame.
 static void PlayerAfterMove(void)
 {
+	MovePrediction_NoteHop();
 //team
 
 // WaterMove function call moved here from PlayerPreThink to avoid
