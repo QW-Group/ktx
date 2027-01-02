@@ -1921,14 +1921,17 @@ static void FrogbotsFillServer(void)
 	cvar_fset(FB_CVAR_SKILL, skill_level);
 }
 
-static void FrogbotsRemoveAll(void)
+void FrogbotsRemoveAll(void)
 {
+	gedict_t *caller = self; // a bot leaving the game replaces self
 	int bot_count = CountBots();
 
 	while (bot_count-- > 0)
 	{
 		FrogbotsRemovebot_f();
 	}
+
+	self = caller;
 }
 
 static void FrogbotGoalSummary(void)
@@ -2418,6 +2421,13 @@ void FrogbotsCommand(void)
 		return;
 	}
 
+	if (match_in_progress && challenge_enabled())
+	{
+		G_sprint(self, PRINT_HIGH, "Command is locked while match is in progress\n");
+
+		return;
+	}
+
 	if (!bots_enabled())
 	{
 		trap_CmdArgv(1, command, sizeof(command));
@@ -2794,6 +2804,16 @@ void BotStartFrame(void)
 						self->fb.last_jump_frame = 1;
 					}
 				}
+			}
+		}
+
+		if (FrogbotsCheckMapSupport())
+		{
+			int missing_bots = challenge_missing_bots();
+
+			while (missing_bots-- > 0)
+			{
+				FrogbotsAddbot(FrogbotSkillLevel(), "", false);
 			}
 		}
 

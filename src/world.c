@@ -1088,6 +1088,7 @@ void FirstFrame(void)
 
 	RegisterCvar("k_lgcmode");
 	RegisterCvar("k_tot_mode");
+	RegisterCvar(CHALLENGE_VARIABLE);
 
 	// private games
 	RegisterCvarEx("k_privategame", "0");                 // whether it is currently on or off

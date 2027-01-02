@@ -1370,6 +1370,9 @@ void StartMatch(void)
 	}
 
 	stuffcmd_flags(world, STUFFCMD_DEMOONLY, "//ktx matchstart\n");
+
+	challenge_match_start();
+
 	cvar_fset("qtv_sayenabled", 0);
 }
 
@@ -1785,6 +1788,11 @@ void PrintCountdown(int countdown_seconds)
 	{
 		int weapon = FrogbotWeapon();
 		strlcat(text, va("\nTribe of Tjernobyl mode %2s\n", redtext("on")), sizeof(text));
+		if (challenge_enabled())
+		{
+			strlcat(text, va("Challenge %16s\n", redtext(challenge_is_valid() ? "on" : "off")),
+					sizeof(text));
+		}
 		strlcat(text, va("Break on death %11s\n",
 			FrogbotBreakOnDeath() ? redtext("on") : redtext("off")),
 			sizeof(text));

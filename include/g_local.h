@@ -80,7 +80,9 @@
 #define MOD_BUILD_DATE			(__DATE__ ", " __TIME__)
 #define MOD_SERVERINFO_MOD_KEY	("ktxver")
 #define MOD_URL					("https://github.com/QW-Group/ktx")
+#ifndef GIT_COMMIT
 #define GIT_COMMIT				("")
+#endif
 
 // keep lines to 38 chars max
 //#define MOD_RELEASE_QUOTE		("This KTX version is dedicated to the\n2022 November QuakeWorld LAN Parties!\nRadomsko QW Lan, Poland, November 9-13\nQHLAN-22, Stockholm, November 17-20\n")
@@ -1346,6 +1348,22 @@ void lgc_register_hit(vec3_t start, gedict_t *player, gedict_t *victim);
 #define TOT_MODE_VARIABLE "k_tot_mode"
 
 qbool tot_mode_enabled(void);
+
+#define CHALLENGE_VARIABLE "k_challenge"
+
+#ifdef BOT_SUPPORT
+qbool challenge_enabled(void);
+void challenge_apply_settings(void);
+int challenge_missing_bots(void);
+void challenge_match_start(void);
+qbool challenge_is_valid(void);
+#else
+// a challenge needs bots: without bot support there is none to enable
+#define challenge_enabled()        (false)
+#define challenge_apply_settings()
+#define challenge_match_start()
+#define challenge_is_valid()       (false)
+#endif
 
 // private games
 qbool is_private_game(void);
